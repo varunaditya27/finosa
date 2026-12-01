@@ -135,7 +135,7 @@ Choose between tokens and server sessions in the login milestone, before any pub
 
 ## 11. ADRs
 
-Written in [adr](adr/): 0001 modular monolith, 0002 HTTP layer, 0003 money representation. Still to write when decided:
+Written in [adr](adr/): 0001 modular monolith, 0002 HTTP layer, 0003 money representation, 0004 error format and request ids. Still to write when decided:
 
-- `0004-transactional-outbox.md`
-- `0005-event-transport.md`
+- `0005-transactional-outbox.md`
+- `0006-event-transport.md`
