@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
 import { startServer } from "./testing/start-server.ts";
+import { createTestLogger } from "./testing/test-logger.ts";
 
 let server: Awaited<ReturnType<typeof startServer>>;
 
 beforeAll(async () => {
-  server = await startServer(createApp());
+  server = await startServer(createApp({ logger: createTestLogger().logger }));
 });
 
 afterAll(() => server.close());
