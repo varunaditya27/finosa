@@ -34,7 +34,7 @@ export function withRequestHandling(handler: RequestHandler, logger: Logger): Re
       }
       if (err instanceof HttpError) {
         for (const [name, value] of Object.entries(err.headers)) res.setHeader(name, value);
-        sendProblem(res, err.status, err.message, err.detail);
+        sendProblem(res, err.status, err.message, err.detail, err.extensions);
         return;
       }
       log.error({ err }, "unhandled error");
