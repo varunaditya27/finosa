@@ -35,7 +35,7 @@ The API uses Node's built-in `node:http` module instead of an application framew
   <img src="diagrams/repository-layout.svg" alt="Planned repository layout: apps, packages, docs and infra, with the API split into business modules and an infrastructure folder." width="100%">
 </p>
 
-Create a directory only when it holds real code. The API is organised by feature first: each module owns its own rules and exposes a narrow interface, so other modules do not reach into its tables. Modules planned for v0.1 are accounts, transactions, imports and reports. Auth, users, budgets and insights come later. The Python ML service lives in `ml/` at the repo root and is not part of the npm workspaces. `packages/financial-core` is created only if pure money logic must be shared between the API and the mobile app.
+Create a directory only when it holds real code. The API is organised by feature first: each module owns its own rules and exposes a narrow interface, so other modules do not reach into its tables. Modules planned for v0.1 are accounts, transactions, imports and reports. Pure rules used by several modules, such as the money amount check, live in `src/shared/`. Code common to all requests (config, HTTP, logging) lives in `src/infrastructure/`. Auth, users, budgets and insights come later. The Python ML service lives in `ml/` at the repo root and is not part of the npm workspaces. `packages/financial-core` is created only if pure money logic must be shared between the API and the mobile app.
 
 ### Layers inside a module
 
