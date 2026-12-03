@@ -1,7 +1,7 @@
 import { HttpError } from "../../infrastructure/http/http-error.ts";
 import { invalidField } from "../../infrastructure/http/request-body.ts";
 import type { AccountService } from "../accounts/accounts.service.ts";
-import type { ListFilter, NewTransaction, Transaction, TransactionRepository } from "./transactions.repository.ts";
+import type { ListFilter, NewTransaction, Totals, Transaction, TransactionRepository } from "./transactions.repository.ts";
 
 export interface Correction {
   accountId?: string;
@@ -99,9 +99,12 @@ export function createTransactionService(deps: { transactions: TransactionReposi
       });
     },
 
-    async list(userId: string, filter: ListFilter): Promise<{ items: Transaction[]; hasMore: boolean }> {
-      const rows = await transactions.list(userId, { ...filter, limit: filter.limit + 1 });
-      return { items: rows.slice(0, filter.limit), hasMore: rows.length > filter.limit };
+    async list(userId: string, filter: ListFilter): Promise<{ items: Transaction[]; hasMore: boolean; totals: Totals }> {
+      const [rows, totals] = await Promise.all([
+        transactions.list(userId, { ...filter, limit: filter.limit + 1 }),
+        transactions.totals(userId, filter),
+      ]);
+      return { items: rows.slice(0, filter.limit), hasMore: rows.length > filter.limit, totals };
     },
   };
 }
