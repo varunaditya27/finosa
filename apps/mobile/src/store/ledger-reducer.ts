@@ -1,50 +1,14 @@
-import { formatSigned } from "@/domain/money";
-import { makeSample } from "@/domain/sample";
-import type { Account, Transaction } from "@/domain/types";
+export type LedgerState = { notice: string | null };
 
-export type LedgerState = {
-  accounts: Account[];
-  transactions: Transaction[];
-  notice: string | null;
-  nextId: number;
-};
+export type LedgerAction = { type: "notify"; message: string } | { type: "dismissNotice" };
 
-export type LedgerAction =
-  | { type: "loadSample"; today: string }
-  | { type: "addAccount"; account: Omit<Account, "id"> }
-  | { type: "addTransaction"; transaction: Omit<Transaction, "id"> }
-  | { type: "dismissNotice" };
-
-export const initialState: LedgerState = { accounts: [], transactions: [], notice: null, nextId: 1 };
+export const initialState: LedgerState = { notice: null };
 
 export function ledgerReducer(state: LedgerState, action: LedgerAction): LedgerState {
   switch (action.type) {
-    case "loadSample": {
-      // Sample data is only for an empty ledger, so it can never overwrite what the user entered.
-      if (state.accounts.length > 0 || state.transactions.length > 0) return state;
-      return { ...state, ...makeSample(action.today), notice: null };
-    }
-    case "addAccount": {
-      const account = { ...action.account, id: `acc-${state.nextId}` };
-      return {
-        ...state,
-        accounts: [...state.accounts, account],
-        nextId: state.nextId + 1,
-        notice: `Added account "${account.name}".`,
-      };
-    }
-    case "addTransaction": {
-      const account = state.accounts.find((a) => a.id === action.transaction.accountId);
-      if (!account) return state;
-      const transaction = { ...action.transaction, id: `tx-${state.nextId}` };
-      return {
-        ...state,
-        transactions: [...state.transactions, transaction],
-        nextId: state.nextId + 1,
-        notice: `Added ${formatSigned(transaction.kind, transaction.amount)} to ${account.name}.`,
-      };
-    }
+    case "notify":
+      return { notice: action.message };
     case "dismissNotice":
-      return state.notice === null ? state : { ...state, notice: null };
+      return state.notice === null ? state : { notice: null };
   }
 }

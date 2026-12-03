@@ -20,6 +20,11 @@ export function addMonths(month: string, delta: number): string {
   return `${Math.floor(index / 12)}-${pad((index % 12) + 1)}`;
 }
 
+/** First and last day of a YYYY-MM month, both inclusive. */
+export function monthRange(month: string): { from: string; to: string } {
+  return { from: `${month}-01`, to: addDays(`${addMonths(month, 1)}-01`, -1) };
+}
+
 export function addDays(date: string, delta: number): string {
   const [y, m, d] = date.split("-").map(Number);
   const moved = new Date(Date.UTC(y, m - 1, d + delta));

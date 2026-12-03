@@ -1,4 +1,4 @@
-import { addMonths, formatDay, formatMonth, isValidDate, monthOf, todayString } from "./dates";
+import { addMonths, monthRange, formatDay, formatMonth, isValidDate, monthOf, todayString } from "./dates";
 
 describe("isValidDate", () => {
   it.each([
@@ -38,5 +38,16 @@ describe("formatDay", () => {
 describe("todayString", () => {
   it("uses the local calendar date", () => {
     expect(todayString(new Date(2026, 10, 7, 23, 59))).toBe("2026-11-07");
+  });
+});
+
+describe("monthRange", () => {
+  it.each([
+    ["2026-11", "2026-11-01", "2026-11-30"],
+    ["2026-12", "2026-12-01", "2026-12-31"],
+    ["2028-02", "2028-02-01", "2028-02-29"],
+    ["2026-02", "2026-02-01", "2026-02-28"],
+  ])("covers %s from the first to the last day", (month, from, to) => {
+    expect(monthRange(month)).toEqual({ from, to });
   });
 });

@@ -49,7 +49,8 @@ type TxJson = {
   categoryId: string | null;
   replacesId: string | null;
 };
-type Page = { items: TxJson[]; nextCursor: string | null };
+type Totals = { count: number; incomeMinor: string; expenseMinor: string };
+type Page = { items: TxJson[]; nextCursor: string | null; totals: Totals };
 
 const base = () => `${server.baseUrl}/api/v1/transactions`;
 const validBody = () => ({ accountId, kind: "expense", amountMinor: "25000", effectiveDate: "2026-12-01" });
@@ -239,7 +240,7 @@ describe("POST /transactions", () => {
 
 describe("GET /transactions", () => {
   it("returns an empty page when there are none", async () => {
-    expect(await list()).toEqual({ items: [], nextCursor: null });
+    expect(await list()).toEqual({ items: [], nextCursor: null, totals: { count: 0, incomeMinor: "0", expenseMinor: "0" } });
   });
 
   it("lists the newest date first, and the newest entry first within a date", async () => {
@@ -516,5 +517,68 @@ describe("POST /transactions/:id/corrections", () => {
       expect(voided).toHaveLength(1);
       expect(await db.transaction.count()).toBe(3);
     });
+  });
+});
+
+describe("GET /transactions totals and the uncategorized filter", () => {
+  function put(kind: "income" | "expense", amountMinor: bigint, date: string, extra: { categoryId?: string; status?: "posted" | "voided"; userId?: string; accountId?: string } = {}) {
+    return db.transaction.create({
+      data: {
+        userId: extra.userId ?? DEV_USER_ID,
+        accountId: extra.accountId ?? accountId,
+        kind,
+        amountMinor,
+        effectiveDate: new Date(date),
+        categoryId: extra.categoryId,
+        status: extra.status,
+      },
+    });
+  }
+
+  it("totals every matching row, not just the page", async () => {
+    await put("expense", 100n, "2026-12-01");
+    await put("expense", 100n, "2026-12-02");
+    await put("expense", 100n, "2026-12-03");
+    await put("income", 500n, "2026-12-04");
+
+    const page = await list("?limit=2");
+    expect(page.items).toHaveLength(2);
+    expect(page.totals).toEqual({ count: 4, incomeMinor: "500", expenseMinor: "300" });
+  });
+
+  it("gives the same totals on every page", async () => {
+    for (const day of ["01", "02", "03"]) await put("expense", 100n, `2026-12-${day}`);
+
+    const first = await list("?limit=2");
+    const second = await list(`?limit=2&cursor=${first.nextCursor}`);
+    expect(second.items).toHaveLength(1);
+    expect(second.totals).toEqual(first.totals);
+  });
+
+  it("follows the filters, and leaves out voided rows and other users' rows", async () => {
+    await put("expense", 100n, "2026-11-30");
+    await put("expense", 200n, "2026-12-15", { categoryId: foodId });
+    await put("expense", 400n, "2026-12-16", { categoryId: foodId, status: "voided" });
+    const stranger = await db.user.create({ data: {} });
+    const theirs = await newAccount(stranger.id);
+    await put("expense", 800n, "2026-12-15", { userId: stranger.id, accountId: theirs.id });
+
+    expect((await list("?from=2026-12-01&to=2026-12-31")).totals).toEqual({ count: 1, incomeMinor: "0", expenseMinor: "200" });
+    expect((await list(`?categoryId=${foodId}`)).totals.expenseMinor).toBe("200");
+  });
+
+  it("lists only transactions without a category when uncategorized=true", async () => {
+    await put("expense", 100n, "2026-12-01");
+    await put("income", 700n, "2026-12-02");
+    await put("expense", 200n, "2026-12-03", { categoryId: foodId });
+
+    const page = await list("?uncategorized=true");
+    expect(page.items.map((t) => t.amountMinor).sort()).toEqual(["100", "700"]);
+    expect(page.totals).toEqual({ count: 2, incomeMinor: "700", expenseMinor: "100" });
+  });
+
+  it("answers 422 when uncategorized is combined with a category, or is not true", async () => {
+    expect((await fetch(`${base()}?uncategorized=true&categoryId=${foodId}`)).status).toBe(422);
+    expect((await fetch(`${base()}?uncategorized=false`)).status).toBe(422);
   });
 });

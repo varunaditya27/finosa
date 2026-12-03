@@ -26,6 +26,8 @@ export interface AccountRepository {
   list(userId: string): Promise<Account[]>;
   find(userId: string, id: string): Promise<Account | null>;
   balance(userId: string, id: string): Promise<Balance | null>;
+  /** The balance of an account the caller already holds, so no second lookup is needed. */
+  balanceOf(userId: string, account: Account): Promise<bigint>;
 }
 
 type Row = Awaited<ReturnType<PrismaClient["account"]["findFirstOrThrow"]>>;
@@ -46,6 +48,22 @@ export function createAccountRepository(db: PrismaClient): AccountRepository {
     return row ? toAccount(row) : null;
   };
 
+  const balanceOf = async (userId: string, account: Account) => {
+    const totals = await db.transaction.groupBy({
+      by: ["kind"],
+      where: {
+        accountId: account.id,
+        userId,
+        status: "posted",
+        effectiveDate: { gte: new Date(account.openingBalanceDate) },
+      },
+      _sum: { amountMinor: true },
+    });
+    // a kind with no rows is missing from the result, and its sum is null
+    const sumOf = (kind: "income" | "expense") => totals.find((t) => t.kind === kind)?._sum.amountMinor ?? 0n;
+    return account.openingBalanceMinor + sumOf("income") - sumOf("expense");
+  };
+
   return {
     find,
     async create(userId, input) {
@@ -62,24 +80,13 @@ export function createAccountRepository(db: PrismaClient): AccountRepository {
     async balance(userId, id) {
       const account = await find(userId, id);
       if (!account) return null;
-      const totals = await db.transaction.groupBy({
-        by: ["kind"],
-        where: {
-          accountId: id,
-          userId,
-          status: "posted",
-          effectiveDate: { gte: new Date(account.openingBalanceDate) },
-        },
-        _sum: { amountMinor: true },
-      });
-      // a kind with no rows is missing from the result, and its sum is null
-      const sumOf = (kind: "income" | "expense") => totals.find((t) => t.kind === kind)?._sum.amountMinor ?? 0n;
       return {
         accountId: id,
         currency: account.currency,
-        balanceMinor: account.openingBalanceMinor + sumOf("income") - sumOf("expense"),
+        balanceMinor: await balanceOf(userId, account),
         openingBalanceDate: account.openingBalanceDate,
       };
     },
+    balanceOf,
   };
 }

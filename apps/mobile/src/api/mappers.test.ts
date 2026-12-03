@@ -1,0 +1,128 @@
+import { accountFromJson, categoryFromJson, pageFromJson, summaryFromJson, transactionFromJson } from "./mappers";
+
+describe("accountFromJson", () => {
+  it("turns paise text into exact numbers and keeps the balance", () => {
+    const account = accountFromJson({
+      id: "a1",
+      name: "Savings",
+      type: "bank",
+      currency: "INR",
+      openingBalanceMinor: "1000000",
+      openingBalanceDate: "2026-03-10",
+      balanceMinor: "-500000",
+      createdAt: "2026-03-10T00:00:00.000Z",
+    });
+
+    expect(account).toEqual({
+      id: "a1",
+      name: "Savings",
+      type: "bank",
+      openingBalance: 1000000n,
+      openingDate: "2026-03-10",
+      balance: -500000n,
+    });
+  });
+
+  it("keeps amounts too large for a floating-point number exact", () => {
+    const account = accountFromJson({
+      id: "a1",
+      name: "Big",
+      type: "bank",
+      currency: "INR",
+      openingBalanceMinor: "99999999999999",
+      openingBalanceDate: "2026-03-10",
+      balanceMinor: "99999999999999",
+      createdAt: "2026-03-10T00:00:00.000Z",
+    });
+    expect(account.openingBalance).toBe(99999999999999n);
+  });
+});
+
+describe("transactionFromJson", () => {
+  const json = {
+    id: "t1",
+    accountId: "a1",
+    kind: "expense",
+    amountMinor: "125000",
+    currency: "INR",
+    status: "posted",
+    effectiveDate: "2026-03-20",
+    description: null,
+    categoryId: null,
+    replacesId: null,
+    createdAt: "2026-03-20T10:00:00.000Z",
+  } as const;
+
+  it("renames fields, converts the amount and turns a missing description into empty text", () => {
+    expect(transactionFromJson(json)).toEqual({
+      id: "t1",
+      accountId: "a1",
+      kind: "expense",
+      amount: 125000n,
+      date: "2026-03-20",
+      description: "",
+      categoryId: null,
+    });
+  });
+
+  it("keeps a description and a category", () => {
+    expect(transactionFromJson({ ...json, description: "Milk", categoryId: "c1" })).toMatchObject({ description: "Milk", categoryId: "c1" });
+  });
+});
+
+describe("categoryFromJson", () => {
+  it("keeps id, name and kind", () => {
+    expect(categoryFromJson({ id: "c1", name: "Rent", kind: "expense" })).toEqual({ id: "c1", name: "Rent", kind: "expense" });
+  });
+});
+
+describe("pageFromJson", () => {
+  it("maps the items and turns the totals into exact numbers", () => {
+    const page = pageFromJson({
+      items: [
+        {
+          id: "t1",
+          accountId: "a1",
+          kind: "income",
+          amountMinor: "700",
+          currency: "INR",
+          status: "posted",
+          effectiveDate: "2026-12-02",
+          description: "Pay",
+          categoryId: null,
+          replacesId: null,
+          createdAt: "2026-12-02T00:00:00.000Z",
+        },
+      ],
+      nextCursor: "abc",
+      totals: { count: 12, incomeMinor: "700", expenseMinor: "99999999999999" },
+    });
+
+    expect(page.items[0]).toMatchObject({ id: "t1", amount: 700n, description: "Pay" });
+    expect(page.nextCursor).toBe("abc");
+    expect(page.totals).toEqual({ count: 12, income: 700n, expense: 99999999999999n });
+  });
+});
+
+describe("summaryFromJson", () => {
+  it("turns every amount into an exact number and keeps the Uncategorized bucket", () => {
+    expect(
+      summaryFromJson({
+        month: "2026-11",
+        incomeMinor: "5000000",
+        expenseMinor: "400000",
+        expenseByCategory: [
+          { categoryId: "c1", name: "Rent", amountMinor: "250000" },
+          { categoryId: null, name: "Uncategorized", amountMinor: "150000" },
+        ],
+      }),
+    ).toEqual({
+      income: 5000000n,
+      expense: 400000n,
+      expenseByCategory: [
+        { categoryId: "c1", name: "Rent", total: 250000n },
+        { categoryId: null, name: "Uncategorized", total: 150000n },
+      ],
+    });
+  });
+});

@@ -21,18 +21,21 @@ const recordSchema = z.strictObject({
   categoryId: z.uuid().optional(),
 });
 
-const listQuerySchema = z.strictObject({
-  accountId: z.uuid().optional(),
-  categoryId: z.uuid().optional(),
-  from: z.iso.date().optional(),
-  to: z.iso.date().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-  cursor: z
-    .string()
-    .transform(decodeCursor)
-    .refine((cursor): cursor is Cursor => cursor !== null, "not a cursor from this API")
-    .optional(),
-});
+const listQuerySchema = z
+  .strictObject({
+    accountId: z.uuid().optional(),
+    categoryId: z.uuid().optional(),
+    uncategorized: z.literal("true").transform(() => true).optional(),
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+    cursor: z
+      .string()
+      .transform(decodeCursor)
+      .refine((cursor): cursor is Cursor => cursor !== null, "not a cursor from this API")
+      .optional(),
+  })
+  .refine((query) => !(query.uncategorized && query.categoryId), "use either uncategorized or categoryId, not both");
 
 // At least one field must be present. Description and category are not corrected this way.
 const correctionSchema = z
@@ -87,11 +90,12 @@ export function createTransactionController(service: TransactionService) {
     );
     const { cursor, ...filter } = query;
 
-    const { items, hasMore } = await service.list(getCurrentUser(req), { ...filter, after: cursor });
+    const { items, hasMore, totals } = await service.list(getCurrentUser(req), { ...filter, after: cursor });
     const last = items.at(-1);
     sendJson(res, 200, {
       items: items.map(toJson),
       nextCursor: hasMore && last ? encodeCursor({ date: last.effectiveDate, id: last.id }) : null,
+      totals: { count: totals.count, incomeMinor: totals.incomeMinor.toString(), expenseMinor: totals.expenseMinor.toString() },
     });
   };
 

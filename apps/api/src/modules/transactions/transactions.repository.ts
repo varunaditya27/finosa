@@ -30,12 +30,20 @@ export type NewTransaction = Pick<
 export interface ListFilter {
   accountId?: string;
   categoryId?: string;
+  /** Only transactions that have no category. Not combined with categoryId. */
+  uncategorized?: boolean;
   /** Inclusive, YYYY-MM-DD. */
   from?: string;
   to?: string;
   /** Continue after this row in the newest-first order. */
   after?: { date: string; id: string };
   limit: number;
+}
+
+export interface Totals {
+  count: number;
+  incomeMinor: bigint;
+  expenseMinor: bigint;
 }
 
 export interface TransactionRepository {
@@ -55,6 +63,8 @@ export interface TransactionRepository {
     input: NewTransaction,
   ): Promise<Transaction | "not-posted" | "key-taken">;
   list(userId: string, filter: ListFilter): Promise<Transaction[]>;
+  /** Over everything the filter matches, ignoring the cursor and the limit. */
+  totals(userId: string, filter: ListFilter): Promise<Totals>;
   // shortcut: categories have no module yet, move this when they get one.
   findCategory(userId: string, id: string): Promise<{ id: string; kind: CategoryKind } | null>;
 }
@@ -78,6 +88,15 @@ const toTransaction = (row: Row): Transaction => ({
 const UNIQUE_VIOLATION = "P2002";
 const isKeyTaken = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === UNIQUE_VIOLATION;
 const toDate = (date: string | undefined) => (date ? new Date(date) : undefined);
+
+// What the list and its totals have in common: the filters, and none of the paging.
+const filterWhere = (userId: string, { accountId, categoryId, uncategorized, from, to }: ListFilter) => ({
+  userId,
+  status: "posted" as const,
+  accountId,
+  categoryId: uncategorized ? null : categoryId,
+  effectiveDate: { gte: toDate(from), lte: toDate(to) },
+});
 
 export function createTransactionRepository(db: PrismaClient): TransactionRepository {
   return {
@@ -126,14 +145,11 @@ export function createTransactionRepository(db: PrismaClient): TransactionReposi
         throw err;
       }
     },
-    async list(userId, { accountId, categoryId, from, to, after, limit }) {
+    async list(userId, filter) {
+      const { after, limit } = filter;
       const rows = await db.transaction.findMany({
         where: {
-          userId,
-          status: "posted",
-          accountId,
-          categoryId,
-          effectiveDate: { gte: toDate(from), lte: toDate(to) },
+          ...filterWhere(userId, filter),
           ...(after && {
             OR: [
               { effectiveDate: { lt: new Date(after.date) } },
@@ -146,6 +162,20 @@ export function createTransactionRepository(db: PrismaClient): TransactionReposi
         take: limit,
       });
       return rows.map(toTransaction);
+    },
+    async totals(userId, filter) {
+      const groups = await db.transaction.groupBy({
+        by: ["kind"],
+        where: filterWhere(userId, filter),
+        _sum: { amountMinor: true },
+        _count: { _all: true },
+      });
+      const sumOf = (kind: "income" | "expense") => groups.find((g) => g.kind === kind)?._sum.amountMinor ?? 0n;
+      return {
+        count: groups.reduce((n, g) => n + g._count._all, 0),
+        incomeMinor: sumOf("income"),
+        expenseMinor: sumOf("expense"),
+      };
     },
     async findCategory(userId, id) {
       return db.category.findFirst({ where: { id, userId }, select: { id: true, kind: true } });
