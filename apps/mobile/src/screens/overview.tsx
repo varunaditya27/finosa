@@ -20,7 +20,7 @@ export function Overview() {
   const router = useRouter();
   const [month, setMonth] = useState(monthOf(todayString()));
   const { data: accounts, error: accountsError, refetch: refetchAccounts } = useAccounts();
-  const summaryQuery = useMonthlySummary(month);
+  const summaryQuery = useMonthlySummary(month, (accounts?.length ?? 0) > 0);
   const summary = summaryQuery.data;
 
   return (
