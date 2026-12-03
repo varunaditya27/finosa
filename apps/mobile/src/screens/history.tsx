@@ -1,36 +1,37 @@
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useCallback } from "react";
 import { StyleSheet, View } from "react-native";
+import { useAccounts } from "@/api/accounts";
+import { useCategories } from "@/api/categories";
+import { useTransactions } from "@/api/transactions";
 import { AppText } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { ChoiceGroup } from "@/components/choice-group";
 import { EmptyState } from "@/components/empty-state";
 import { ListRow } from "@/components/list-row";
+import { ErrorState, LoadingState } from "@/components/query-status";
 import { Screen } from "@/components/screen";
-import { CATEGORIES, categoryName, UNCATEGORIZED } from "@/domain/categories";
-import { formatDay, formatMonth, isValidDate, monthOf } from "@/domain/dates";
+import { UNCATEGORIZED } from "@/domain/categories";
+import { formatDay, formatMonth, isValidDate } from "@/domain/dates";
 import { formatSigned } from "@/domain/money";
-import { useLedger } from "@/store/ledger-store";
 import { colors, spacing } from "@/theme";
-
-const CATEGORY_OPTIONS = [...CATEGORIES.map((c) => ({ value: c.id, label: c.name })), { value: UNCATEGORIZED, label: "Uncategorized" }];
 
 export function History() {
   const router = useRouter();
   // Bound to this screen, so clearing still targets History after another tab has become the focused route.
   const navigation = useNavigation<{ setParams: (params: Record<string, undefined>) => void }>();
-  const { state } = useLedger();
   const { month, category } = useLocalSearchParams<{ month?: string; category?: string }>();
   const monthFilter = month && /^\d{4}-\d{2}$/.test(month) && isValidDate(`${month}-01`) ? month : undefined;
+  const transactions = useTransactions({ month: monthFilter, category });
+  const { data: accounts } = useAccounts();
+  const { data: categories = [] } = useCategories();
 
-  const matches = state.transactions
-    .filter((tx) => !monthFilter || monthOf(tx.date) === monthFilter)
-    .filter((tx) => !category || (tx.categoryId ?? UNCATEGORIZED) === category);
-  // Newest first. Reversing first keeps later entries on top when two share a date.
-  const rows = matches.slice().reverse().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-  const shownIncome = matches.filter((t) => t.kind === "income").reduce((s, t) => s + t.amount, 0n);
-  const shownExpense = matches.filter((t) => t.kind === "expense").reduce((s, t) => s + t.amount, 0n);
+  const categoryName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? "Uncategorized";
+  const categoryOptions = [...categories.map((c) => ({ value: c.id, label: c.name })), { value: UNCATEGORIZED, label: "Uncategorized" }];
+  const rows = transactions.data?.pages.flatMap((page) => page.items) ?? [];
+  // Every page carries the same totals, for everything the filters match.
+  const totals = transactions.data?.pages[0]?.totals;
   const filtered = Boolean(monthFilter || category);
   const clear = () => router.setParams({ month: undefined, category: undefined });
   // Filters set from the Overview belong to that visit. Leave the tab and they reset, so it never reopens half-filtered.
@@ -43,18 +44,20 @@ export function History() {
 
   return (
     <Screen title="History" action={{ label: "Add", onPress: () => router.push("/add-transaction") }}>
-      {state.transactions.length === 0 ? (
+      {totals === undefined ? (
+        transactions.error ? <ErrorState message={transactions.error.message} onRetry={() => transactions.refetch()} /> : <LoadingState />
+      ) : !filtered && totals.count === 0 ? (
         <EmptyState title="No transactions yet" body="Every balance and total in FinOSA is worked out from the transactions you record.">
           <Button
-            title={state.accounts.length === 0 ? "Add account" : "Add transaction"}
-            onPress={() => router.push(state.accounts.length === 0 ? "/add-account" : "/add-transaction")}
+            title={accounts?.length === 0 ? "Add account" : "Add transaction"}
+            onPress={() => router.push(accounts?.length === 0 ? "/add-account" : "/add-transaction")}
           />
         </EmptyState>
       ) : (
         <>
           <ChoiceGroup
             label="Category"
-            options={CATEGORY_OPTIONS}
+            options={categoryOptions}
             value={category ?? null}
             clearable
             onChange={(value) => router.setParams({ category: value ?? undefined })}
@@ -67,33 +70,50 @@ export function History() {
               <Button title="Clear filters" variant="quiet" onPress={clear} />
             </View>
           ) : null}
+          {transactions.isRefetchError ? (
+            <AppText variant="caption" color={colors.attention}>
+              Could not refresh. Showing the last list received.
+            </AppText>
+          ) : null}
 
           <AppText variant="caption" color={colors.muted} selectable>
-            {rows.length} {rows.length === 1 ? "transaction" : "transactions"} · income {formatSigned("income", shownIncome)} ·
-            expenses {formatSigned("expense", shownExpense)}
+            {totals.count} {totals.count === 1 ? "transaction" : "transactions"} · income {formatSigned("income", totals.income)} ·
+            expenses {formatSigned("expense", totals.expense)}
           </AppText>
 
-          {rows.length === 0 ? (
+          {totals.count === 0 ? (
             <EmptyState title="Nothing matches these filters" body="Try another category, or clear the filters to see everything.">
               <Button title="Clear filters" onPress={clear} />
             </EmptyState>
           ) : (
-            // shortcut: ScrollView draws every row, switch this list to FlatList once it holds real data.
-            <Card padded={false}>
-              {rows.map((tx, index) => {
-                const account = state.accounts.find((a) => a.id === tx.accountId);
-                return (
+            <>
+              <Card padded={false}>
+                {rows.map((tx, index) => (
                   <ListRow
                     key={tx.id}
                     first={index === 0}
                     title={tx.description || categoryName(tx.categoryId)}
-                    subtitle={`${formatDay(tx.date)} · ${account?.name ?? "Unknown account"} · ${categoryName(tx.categoryId)}`}
+                    subtitle={`${formatDay(tx.date)} · ${accounts?.find((a) => a.id === tx.accountId)?.name ?? "Unknown account"} · ${categoryName(tx.categoryId)}`}
                     amount={formatSigned(tx.kind, tx.amount)}
                     amountColor={tx.kind === "income" ? colors.positive : colors.ink}
                   />
-                );
-              })}
-            </Card>
+                ))}
+              </Card>
+              {transactions.isFetchNextPageError ? (
+                <AppText variant="caption" color={colors.attention}>
+                  Could not load more.
+                </AppText>
+              ) : null}
+              {transactions.hasNextPage ? (
+                <Button
+                  title={transactions.isFetchingNextPage ? "Loading…" : "Show more"}
+                  variant="secondary"
+                  onPress={() => {
+                    if (!transactions.isFetchingNextPage) void transactions.fetchNextPage();
+                  }}
+                />
+              ) : null}
+            </>
           )}
         </>
       )}

@@ -1,6 +1,8 @@
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { useAccounts, useCreateAccount } from "@/api/accounts";
+import { ApiError } from "@/api/client";
 import { AppText } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { ChoiceGroup } from "@/components/choice-group";
@@ -15,11 +17,16 @@ import { colors, spacing } from "@/theme";
 
 const TYPE_OPTIONS = (Object.keys(ACCOUNT_TYPE_LABEL) as AccountType[]).map((value) => ({ value, label: ACCOUNT_TYPE_LABEL[value] }));
 
-type Errors = { name?: string; balance?: string; date?: string };
+type Errors = { name?: string; balance?: string; date?: string; form?: string };
+
+// Where a server field error is shown on this form.
+const FIELD_OF_PATH: Record<string, keyof Errors> = { name: "name", openingBalanceMinor: "balance", openingBalanceDate: "date" };
 
 export function AddAccount() {
   const router = useRouter();
-  const { state, dispatch } = useLedger();
+  const { dispatch } = useLedger();
+  const { data: accounts = [] } = useAccounts();
+  const create = useCreateAccount();
   const [name, setName] = useState("");
   const [type, setType] = useState<AccountType | null>("bank");
   const [balance, setBalance] = useState("");
@@ -33,7 +40,7 @@ export function AddAccount() {
     const next: Errors = {};
     const trimmed = name.trim();
     if (trimmed === "") next.name = "Enter a name for the account.";
-    else if (state.accounts.some((a) => a.name.toLowerCase() === trimmed.toLowerCase())) {
+    else if (accounts.some((a) => a.name.toLowerCase() === trimmed.toLowerCase())) {
       next.name = "You already have an account with this name.";
     }
     const parsed = balance.trim() === "" ? ({ ok: true, paise: 0n } as const) : parseRupees(balance, { allowZero: true });
@@ -44,8 +51,24 @@ export function AddAccount() {
     if (Object.keys(next).length > 0 || !parsed.ok || type === null) return;
 
     saved.current = true;
-    dispatch({ type: "addAccount", account: { name: trimmed, type, openingBalance: parsed.paise, openingDate: date } });
-    router.back();
+    create.mutate(
+      { name: trimmed, type, openingBalance: parsed.paise, openingDate: date },
+      {
+        onSuccess: () => {
+          dispatch({ type: "notify", message: `Added account "${trimmed}".` });
+          router.back();
+        },
+        // Let the person try again; what they typed stays in the form.
+        onError: (error) => {
+          saved.current = false;
+          const shown: Errors = {};
+          for (const { path, message } of error instanceof ApiError ? error.fieldErrors : []) {
+            shown[FIELD_OF_PATH[path] ?? "form"] = message;
+          }
+          setErrors(Object.keys(shown).length > 0 ? shown : { form: error.message });
+        },
+      },
+    );
   }
 
   return (
@@ -66,6 +89,11 @@ export function AddAccount() {
           Currency: Indian rupee (₹). Other currencies are not supported yet.
         </AppText>
       </View>
+      {errors.form ? (
+        <AppText color={colors.negative} role="alert">
+          {errors.form}
+        </AppText>
+      ) : null}
       <View style={styles.actions}>
         <Button title="Save account" onPress={save} />
         <Button title="Cancel" variant="quiet" onPress={() => router.back()} />
