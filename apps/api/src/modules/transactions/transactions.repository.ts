@@ -17,6 +17,8 @@ export interface Transaction {
   effectiveDate: string;
   description: string | null;
   categoryId: string | null;
+  /** The voided transaction this one corrects, if any. */
+  replacesId: string | null;
   createdAt: Date;
 }
 
@@ -40,6 +42,18 @@ export interface TransactionRepository {
   /** Returns null when the idempotency key is already taken for this user. */
   create(userId: string, idempotencyKey: string, input: NewTransaction): Promise<Transaction | null>;
   findByKey(userId: string, idempotencyKey: string): Promise<Transaction | null>;
+  find(userId: string, id: string): Promise<Transaction | null>;
+  /**
+   * Voids the posted original and inserts its replacement as one all-or-nothing step.
+   * "not-posted": the original was no longer posted. "key-taken": the idempotency key is already used.
+   * Either way nothing was changed.
+   */
+  replace(
+    userId: string,
+    idempotencyKey: string,
+    originalId: string,
+    input: NewTransaction,
+  ): Promise<Transaction | "not-posted" | "key-taken">;
   list(userId: string, filter: ListFilter): Promise<Transaction[]>;
   // shortcut: categories have no module yet, move this when they get one.
   findCategory(userId: string, id: string): Promise<{ id: string; kind: CategoryKind } | null>;
@@ -57,10 +71,12 @@ const toTransaction = (row: Row): Transaction => ({
   effectiveDate: row.effectiveDate.toISOString().slice(0, 10),
   description: row.description,
   categoryId: row.categoryId,
+  replacesId: row.replacesId,
   createdAt: row.createdAt,
 });
 
 const UNIQUE_VIOLATION = "P2002";
+const isKeyTaken = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === UNIQUE_VIOLATION;
 const toDate = (date: string | undefined) => (date ? new Date(date) : undefined);
 
 export function createTransactionRepository(db: PrismaClient): TransactionRepository {
@@ -72,13 +88,43 @@ export function createTransactionRepository(db: PrismaClient): TransactionReposi
         });
         return toTransaction(row);
       } catch (err) {
-        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === UNIQUE_VIOLATION) return null;
+        if (isKeyTaken(err)) return null;
         throw err;
       }
     },
     async findByKey(userId, idempotencyKey) {
       const row = await db.transaction.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } });
       return row ? toTransaction(row) : null;
+    },
+    async find(userId, id) {
+      const row = await db.transaction.findFirst({ where: { id, userId } });
+      return row ? toTransaction(row) : null;
+    },
+    async replace(userId, idempotencyKey, originalId, input) {
+      try {
+        return await db.$transaction(async (tx) => {
+          // Only one concurrent caller can flip posted to voided: the others wait on the row, then match nothing.
+          const voided = await tx.transaction.updateMany({
+            where: { id: originalId, userId, status: "posted" },
+            data: { status: "voided" },
+          });
+          if (voided.count === 0) return "not-posted" as const;
+          const row = await tx.transaction.create({
+            data: {
+              ...input,
+              userId,
+              idempotencyKey,
+              replacesId: originalId,
+              effectiveDate: new Date(input.effectiveDate),
+            },
+          });
+          return toTransaction(row);
+        });
+      } catch (err) {
+        // Throwing inside the callback rolled the void back too.
+        if (isKeyTaken(err)) return "key-taken";
+        throw err;
+      }
     },
     async list(userId, { accountId, categoryId, from, to, after, limit }) {
       const rows = await db.transaction.findMany({

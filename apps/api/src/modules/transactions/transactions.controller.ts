@@ -1,6 +1,8 @@
+import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import { TransactionKind } from "../../infrastructure/database/generated/client.ts";
 import { getCurrentUser } from "../../infrastructure/http/current-user.ts";
+import { HttpError } from "../../infrastructure/http/http-error.ts";
 import { invalidField, parseWith, readJsonBody } from "../../infrastructure/http/request-body.ts";
 import { sendJson } from "../../infrastructure/http/response.ts";
 import type { RouteHandler } from "../../infrastructure/http/router.ts";
@@ -32,6 +34,15 @@ const listQuerySchema = z.strictObject({
     .optional(),
 });
 
+// At least one field must be present. Description and category are not corrected this way.
+const correctionSchema = z
+  .strictObject({
+    accountId: z.uuid().optional(),
+    amountMinor: amountMinorSchema.optional(),
+    effectiveDate: z.iso.date().optional(),
+  })
+  .refine((change) => Object.values(change).some((value) => value !== undefined), "give at least one field to correct");
+
 const idempotencyKeySchema = z.string().min(1).max(255);
 
 const toJson = (tx: Transaction) => ({
@@ -40,18 +51,33 @@ const toJson = (tx: Transaction) => ({
   createdAt: tx.createdAt.toISOString(),
 });
 
+function readIdempotencyKey(req: IncomingMessage): string {
+  const key = idempotencyKeySchema.safeParse(req.headers["idempotency-key"]);
+  if (!key.success) throw invalidField("Idempotency-Key", "required, 1 to 255 characters");
+  return key.data;
+}
+
 export function createTransactionController(service: TransactionService) {
   const record: RouteHandler = async (req, res) => {
-    const key = idempotencyKeySchema.safeParse(req.headers["idempotency-key"]);
-    if (!key.success) throw invalidField("Idempotency-Key", "required, 1 to 255 characters");
+    const key = readIdempotencyKey(req);
     const body = parseWith(recordSchema, await readJsonBody(req));
 
-    const tx = await service.record(getCurrentUser(req), key.data, {
+    const tx = await service.record(getCurrentUser(req), key, {
       ...body,
       description: body.description ?? null,
       categoryId: body.categoryId ?? null,
     });
     sendJson(res, 201, toJson(tx));
+  };
+
+  const correct: RouteHandler = async (req, res, params) => {
+    const key = readIdempotencyKey(req);
+    // a malformed id cannot match anything, so answer 404 like a missing one
+    const id = z.uuid().safeParse(params.id);
+    if (!id.success) throw new HttpError(404, "Not Found");
+    const change = parseWith(correctionSchema, await readJsonBody(req));
+
+    sendJson(res, 201, toJson(await service.correct(getCurrentUser(req), key, id.data, change)));
   };
 
   const list: RouteHandler = async (req, res) => {
@@ -69,5 +95,5 @@ export function createTransactionController(service: TransactionService) {
     });
   };
 
-  return { record, list };
+  return { record, correct, list };
 }

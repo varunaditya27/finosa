@@ -142,7 +142,7 @@ All paths except `/health` sit under a version prefix, `/api/v1`, so a later bre
 - `POST /api/v1/imports/preview`, `POST /api/v1/imports/commit`
 - `GET /api/v1/reports/monthly`
 
-Transfers use `POST /api/v1/transfers` (M4). `PATCH` edits notes and categories; amount, date and account corrections use a separate void-and-replace call. Define validation and error formats before implementing. Mutating endpoints should accept idempotency keys where needed.
+Transfers use `POST /api/v1/transfers` (M4). `PATCH` edits notes and categories; amount, date and account corrections use a separate void-and-replace call, `POST /api/v1/transactions/:id/corrections`, which needs an `Idempotency-Key` header and answers 409 for a transaction that is already voided. Define validation and error formats before implementing. Mutating endpoints should accept idempotency keys where needed.
 
 ## 9. Non-goals for v0.1
 

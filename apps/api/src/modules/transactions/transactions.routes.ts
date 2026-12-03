@@ -6,6 +6,7 @@ export function createTransactionRoutes(service: TransactionService): Route[] {
   const controller = createTransactionController(service);
   return [
     { method: "POST", path: "/transactions", handler: controller.record },
+    { method: "POST", path: "/transactions/:id/corrections", handler: controller.correct },
     { method: "GET", path: "/transactions", handler: controller.list },
   ];
 }

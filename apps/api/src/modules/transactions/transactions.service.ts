@@ -3,7 +3,13 @@ import { invalidField } from "../../infrastructure/http/request-body.ts";
 import type { AccountService } from "../accounts/accounts.service.ts";
 import type { ListFilter, NewTransaction, Transaction, TransactionRepository } from "./transactions.repository.ts";
 
-const sameRequest = (stored: Transaction, input: NewTransaction) =>
+export interface Correction {
+  accountId?: string;
+  amountMinor?: bigint;
+  effectiveDate?: string;
+}
+
+const sameFields = (stored: Transaction, input: NewTransaction) =>
   stored.accountId === input.accountId &&
   stored.kind === input.kind &&
   stored.amountMinor === input.amountMinor &&
@@ -11,11 +17,26 @@ const sameRequest = (stored: Transaction, input: NewTransaction) =>
   stored.description === input.description &&
   stored.categoryId === input.categoryId;
 
-function replay(stored: Transaction, input: NewTransaction): Transaction {
-  if (sameRequest(stored, input)) return stored;
-  throw new HttpError(422, "Unprocessable Content", {
+const sameRequest = (stored: Transaction, input: NewTransaction) => stored.replacesId === null && sameFields(stored, input);
+
+const keyReused = () =>
+  new HttpError(422, "Unprocessable Content", {
     detail: "This Idempotency-Key was already used with a different request.",
   });
+
+function replay(stored: Transaction, input: NewTransaction): Transaction {
+  if (sameRequest(stored, input)) return stored;
+  throw keyReused();
+}
+
+function replayCorrection(stored: Transaction, originalId: string, change: Correction): Transaction {
+  const matches =
+    stored.replacesId === originalId &&
+    (change.accountId === undefined || change.accountId === stored.accountId) &&
+    (change.amountMinor === undefined || change.amountMinor === stored.amountMinor) &&
+    (change.effectiveDate === undefined || change.effectiveDate === stored.effectiveDate);
+  if (matches) return stored;
+  throw keyReused();
 }
 
 export function createTransactionService(deps: { transactions: TransactionRepository; accounts: AccountService }) {
@@ -44,6 +65,38 @@ export function createTransactionService(deps: { transactions: TransactionReposi
       const winner = await transactions.findByKey(userId, idempotencyKey);
       if (!winner) throw new Error("idempotency key is taken but no transaction was found");
       return replay(winner, input);
+    },
+
+    async correct(userId: string, idempotencyKey: string, id: string, change: Correction): Promise<Transaction> {
+      const done = await transactions.findByKey(userId, idempotencyKey);
+      if (done) return replayCorrection(done, id, change);
+
+      const original = await transactions.find(userId, id);
+      if (!original) throw new HttpError(404, "Not Found");
+
+      if (original.status === "posted") {
+        const input: NewTransaction = {
+          accountId: change.accountId ?? original.accountId,
+          kind: original.kind,
+          amountMinor: change.amountMinor ?? original.amountMinor,
+          effectiveDate: change.effectiveDate ?? original.effectiveDate,
+          description: original.description,
+          categoryId: original.categoryId,
+        };
+        if (sameFields(original, input)) throw invalidField("body", "the correction changes nothing");
+        if (input.accountId !== original.accountId && !(await accounts.get(userId, input.accountId))) {
+          throw invalidField("accountId", "unknown account");
+        }
+        const result = await transactions.replace(userId, idempotencyKey, id, input);
+        if (typeof result !== "string") return result;
+      }
+
+      // The original was already voided, or a request with the same key just won the race.
+      const winner = await transactions.findByKey(userId, idempotencyKey);
+      if (winner) return replayCorrection(winner, id, change);
+      throw new HttpError(409, "Conflict", {
+        detail: "This transaction was already voided. Correct its replacement instead.",
+      });
     },
 
     async list(userId: string, filter: ListFilter): Promise<{ items: Transaction[]; hasMore: boolean }> {
