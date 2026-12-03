@@ -1,0 +1,56 @@
+import { HttpError } from "../../infrastructure/http/http-error.ts";
+import { invalidField } from "../../infrastructure/http/request-body.ts";
+import type { AccountService } from "../accounts/accounts.service.ts";
+import type { ListFilter, NewTransaction, Transaction, TransactionRepository } from "./transactions.repository.ts";
+
+const sameRequest = (stored: Transaction, input: NewTransaction) =>
+  stored.accountId === input.accountId &&
+  stored.kind === input.kind &&
+  stored.amountMinor === input.amountMinor &&
+  stored.effectiveDate === input.effectiveDate &&
+  stored.description === input.description &&
+  stored.categoryId === input.categoryId;
+
+function replay(stored: Transaction, input: NewTransaction): Transaction {
+  if (sameRequest(stored, input)) return stored;
+  throw new HttpError(422, "Unprocessable Content", {
+    detail: "This Idempotency-Key was already used with a different request.",
+  });
+}
+
+export function createTransactionService(deps: { transactions: TransactionRepository; accounts: AccountService }) {
+  const { transactions, accounts } = deps;
+
+  // An account that is missing and one that belongs to someone else look identical on purpose.
+  async function checkReferences(userId: string, input: NewTransaction): Promise<void> {
+    if (!(await accounts.get(userId, input.accountId))) throw invalidField("accountId", "unknown account");
+    if (input.categoryId) {
+      const category = await transactions.findCategory(userId, input.categoryId);
+      if (!category) throw invalidField("categoryId", "unknown category");
+      if (category.kind !== input.kind) throw invalidField("categoryId", `not an ${input.kind} category`);
+    }
+  }
+
+  return {
+    async record(userId: string, idempotencyKey: string, input: NewTransaction): Promise<Transaction> {
+      const existing = await transactions.findByKey(userId, idempotencyKey);
+      if (existing) return replay(existing, input);
+
+      await checkReferences(userId, input);
+      const created = await transactions.create(userId, idempotencyKey, input);
+      if (created) return created;
+
+      // A request with the same key won the race between our lookup and our insert.
+      const winner = await transactions.findByKey(userId, idempotencyKey);
+      if (!winner) throw new Error("idempotency key is taken but no transaction was found");
+      return replay(winner, input);
+    },
+
+    async list(userId: string, filter: ListFilter): Promise<{ items: Transaction[]; hasMore: boolean }> {
+      const rows = await transactions.list(userId, { ...filter, limit: filter.limit + 1 });
+      return { items: rows.slice(0, filter.limit), hasMore: rows.length > filter.limit };
+    },
+  };
+}
+
+export type TransactionService = ReturnType<typeof createTransactionService>;

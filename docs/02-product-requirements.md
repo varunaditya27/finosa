@@ -134,7 +134,7 @@ FR-11 and FR-12 are part of v0.1 (milestones M5 and M6) and are architecture-lea
 
 Illustrative resources, not a fixed contract:
 
-All paths sit under a version prefix, `/api/v1`, so a later breaking change can ship as `/api/v2`.
+All paths except `/health` sit under a version prefix, `/api/v1`, so a later breaking change can ship as `/api/v2`. This is decided and built. Recording a transaction requires an `Idempotency-Key` header, and transaction lists are paged with a cursor.
 
 - `GET /health`
 - `GET /api/v1/accounts`, `POST /api/v1/accounts`

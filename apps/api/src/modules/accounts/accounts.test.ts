@@ -31,7 +31,7 @@ type AccountJson = { id: string; name: string; openingBalanceMinor: string };
 const valid = { name: "Savings", type: "bank", openingBalanceMinor: "1000000", openingBalanceDate: "2026-01-01" };
 
 function post(body: unknown) {
-  return fetch(`${server.baseUrl}/accounts`, {
+  return fetch(`${server.baseUrl}/api/v1/accounts`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -96,7 +96,7 @@ describe("GET /accounts", () => {
     await post({ ...valid, name: "First" });
     await post({ ...valid, name: "Second" });
 
-    const res = await fetch(`${server.baseUrl}/accounts`);
+    const res = await fetch(`${server.baseUrl}/api/v1/accounts`);
     const body = (await res.json()) as AccountJson[];
 
     expect(res.status).toBe(200);
@@ -104,7 +104,7 @@ describe("GET /accounts", () => {
   });
 
   it("returns an empty list when there are none", async () => {
-    const res = await fetch(`${server.baseUrl}/accounts`);
+    const res = await fetch(`${server.baseUrl}/api/v1/accounts`);
     expect(await res.json()).toEqual([]);
   });
 
@@ -114,7 +114,7 @@ describe("GET /accounts", () => {
       data: { userId: other.id, name: "Theirs", type: "bank", openingBalanceMinor: 0n, openingBalanceDate: new Date("2026-01-01") },
     });
 
-    const res = await fetch(`${server.baseUrl}/accounts`);
+    const res = await fetch(`${server.baseUrl}/api/v1/accounts`);
     expect(await res.json()).toEqual([]);
   });
 });
@@ -123,19 +123,19 @@ describe("GET /accounts/:id", () => {
   it("returns one account", async () => {
     const created = (await (await post(valid)).json()) as AccountJson;
 
-    const res = await fetch(`${server.baseUrl}/accounts/${created.id}`);
+    const res = await fetch(`${server.baseUrl}/api/v1/accounts/${created.id}`);
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(created);
   });
 
   it("answers 404 for an id that does not exist", async () => {
-    const res = await fetch(`${server.baseUrl}/accounts/00000000-0000-7000-8000-0000000000ff`);
+    const res = await fetch(`${server.baseUrl}/api/v1/accounts/00000000-0000-7000-8000-0000000000ff`);
     expect(res.status).toBe(404);
   });
 
   it("answers 404 for an id that is not a UUID", async () => {
-    const res = await fetch(`${server.baseUrl}/accounts/abc`);
+    const res = await fetch(`${server.baseUrl}/api/v1/accounts/abc`);
     expect(res.status).toBe(404);
   });
 
@@ -145,7 +145,7 @@ describe("GET /accounts/:id", () => {
       data: { userId: other.id, name: "Theirs", type: "bank", openingBalanceMinor: 0n, openingBalanceDate: new Date("2026-01-01") },
     });
 
-    const res = await fetch(`${server.baseUrl}/accounts/${theirs.id}`);
+    const res = await fetch(`${server.baseUrl}/api/v1/accounts/${theirs.id}`);
     expect(res.status).toBe(404);
   });
 });
