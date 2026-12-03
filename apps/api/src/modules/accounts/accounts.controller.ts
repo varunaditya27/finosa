@@ -42,5 +42,12 @@ export function createAccountController(service: AccountService) {
     sendJson(res, 200, toJson(account));
   };
 
-  return { create, list, get };
+  const balance: RouteHandler = async (req, res, params) => {
+    const id = z.uuid().safeParse(params.id);
+    const result = id.success ? await service.balance(getCurrentUser(req), id.data) : null;
+    if (!result) throw new HttpError(404, "Not Found");
+    sendJson(res, 200, { ...result, balanceMinor: result.balanceMinor.toString() });
+  };
+
+  return { create, list, get, balance };
 }

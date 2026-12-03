@@ -9,6 +9,9 @@ import { createAccountService } from "./modules/accounts/accounts.service.ts";
 import { createTransactionRepository } from "./modules/transactions/transactions.repository.ts";
 import { createTransactionRoutes } from "./modules/transactions/transactions.routes.ts";
 import { createTransactionService } from "./modules/transactions/transactions.service.ts";
+import { createSummaryRepository } from "./modules/summaries/summaries.repository.ts";
+import { createSummaryRoutes } from "./modules/summaries/summaries.routes.ts";
+import { createSummaryService } from "./modules/summaries/summaries.service.ts";
 import { healthRoutes } from "./modules/health/health.routes.ts";
 
 const API_PREFIX = "/api/v1";
@@ -20,6 +23,14 @@ export function createApp({ logger, db }: { logger: Logger; db: PrismaClient }):
     transactions: createTransactionRepository(db),
     accounts: accountService,
   });
-  const routes = [...healthRoutes, ...underApiPrefix([...createAccountRoutes(accountService), ...createTransactionRoutes(transactionService)])];
+  const summaryService = createSummaryService({ summaries: createSummaryRepository(db), accounts: accountService });
+  const routes = [
+    ...healthRoutes,
+    ...underApiPrefix([
+      ...createAccountRoutes(accountService),
+      ...createTransactionRoutes(transactionService),
+      ...createSummaryRoutes(summaryService),
+    ]),
+  ];
   return withRequestHandling(createRouter(routes), logger);
 }

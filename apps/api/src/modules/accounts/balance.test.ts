@@ -1,0 +1,120 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "../../app.ts";
+import { createPrismaClient } from "../../infrastructure/database/client.ts";
+import { DEV_USER_ID, seedDatabase } from "../../infrastructure/database/seed.ts";
+import { startServer } from "../../testing/start-server.ts";
+import { createTestLogger } from "../../testing/test-logger.ts";
+
+const url = process.env.TEST_DATABASE_URL;
+if (!url || new URL(url).pathname !== "/finosa_test") {
+  throw new Error("TEST_DATABASE_URL must point at the finosa_test database");
+}
+
+const db = createPrismaClient(url);
+let server: Awaited<ReturnType<typeof startServer>>;
+
+beforeAll(async () => {
+  await db.$connect();
+  server = await startServer(createApp({ logger: createTestLogger().logger, db }));
+});
+beforeEach(async () => {
+  await db.$executeRaw`TRUNCATE users CASCADE`;
+  await seedDatabase(db);
+});
+afterAll(async () => {
+  await server.close();
+  await db.$disconnect();
+});
+
+async function makeAccount(userId = DEV_USER_ID) {
+  return db.account.create({
+    data: {
+      userId,
+      name: "Savings",
+      type: "bank",
+      openingBalanceMinor: 1_000_000n,
+      openingBalanceDate: new Date("2026-03-10"),
+    },
+  });
+}
+
+function addTransaction(
+  accountId: string,
+  kind: "income" | "expense",
+  amountMinor: bigint,
+  effectiveDate: string,
+  status: "posted" | "voided" = "posted",
+) {
+  return db.transaction.create({
+    data: { userId: DEV_USER_ID, accountId, kind, amountMinor, status, effectiveDate: new Date(effectiveDate) },
+  });
+}
+
+const getBalance = (id: string) => fetch(`${server.baseUrl}/api/v1/accounts/${id}/balance`);
+
+describe("GET /accounts/:id/balance", () => {
+  it("returns the opening balance when there are no transactions", async () => {
+    const account = await makeAccount();
+    const res = await getBalance(account.id);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      accountId: account.id,
+      currency: "INR",
+      balanceMinor: "1000000",
+      openingBalanceDate: "2026-03-10",
+    });
+  });
+
+  it("adds income and subtracts expense", async () => {
+    const account = await makeAccount();
+    await addTransaction(account.id, "income", 200_000n, "2026-03-15");
+    await addTransaction(account.id, "expense", 125_000n, "2026-03-20");
+
+    const body = (await (await getBalance(account.id)).json()) as { balanceMinor: string };
+    expect(body.balanceMinor).toBe("1075000");
+  });
+
+  it("counts the opening date itself but not the day before", async () => {
+    const account = await makeAccount();
+    await addTransaction(account.id, "income", 5_000n, "2026-03-10");
+    await addTransaction(account.id, "income", 700n, "2026-03-09");
+
+    const body = (await (await getBalance(account.id)).json()) as { balanceMinor: string };
+    expect(body.balanceMinor).toBe("1005000");
+  });
+
+  it("ignores voided transactions", async () => {
+    const account = await makeAccount();
+    await addTransaction(account.id, "expense", 300_000n, "2026-03-12", "voided");
+
+    const body = (await (await getBalance(account.id)).json()) as { balanceMinor: string };
+    expect(body.balanceMinor).toBe("1000000");
+  });
+
+  it("can go below zero when expenses exceed the opening balance", async () => {
+    const account = await makeAccount();
+    await addTransaction(account.id, "expense", 1_500_000n, "2026-03-12");
+
+    const body = (await (await getBalance(account.id)).json()) as { balanceMinor: string };
+    expect(body.balanceMinor).toBe("-500000");
+  });
+
+  it("does not count another account's transactions", async () => {
+    const account = await makeAccount();
+    const other = await makeAccount();
+    await addTransaction(other.id, "income", 999n, "2026-03-15");
+
+    const body = (await (await getBalance(account.id)).json()) as { balanceMinor: string };
+    expect(body.balanceMinor).toBe("1000000");
+  });
+
+  it("answers 404 for another user's account and for a malformed id", async () => {
+    const stranger = await db.user.create({ data: {} });
+    const theirs = await makeAccount(stranger.id);
+
+    expect((await getBalance(theirs.id)).status).toBe(404);
+    expect((await getBalance("not-a-uuid")).status).toBe(404);
+    expect((await getBalance("00000000-0000-7000-8000-0000000000ff")).status).toBe(404);
+  });
+});

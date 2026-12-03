@@ -8,5 +8,6 @@ export function createAccountRoutes(service: AccountService): Route[] {
     { method: "POST", path: "/accounts", handler: controller.create },
     { method: "GET", path: "/accounts", handler: controller.list },
     { method: "GET", path: "/accounts/:id", handler: controller.get },
+    { method: "GET", path: "/accounts/:id/balance", handler: controller.balance },
   ];
 }
