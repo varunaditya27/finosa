@@ -17,21 +17,25 @@ const createAccountSchema = z.strictObject({
   openingBalanceDate: z.iso.date(),
 });
 
-const toJson = (account: Account) => ({
+const toJson = (account: Account & { balanceMinor: bigint }) => ({
   ...account,
   openingBalanceMinor: account.openingBalanceMinor.toString(),
+  balanceMinor: account.balanceMinor.toString(),
   createdAt: account.createdAt.toISOString(),
 });
 
 export function createAccountController(service: AccountService) {
   const create: RouteHandler = async (req, res) => {
     const input = parseWith(createAccountSchema, await readJsonBody(req));
-    sendJson(res, 201, toJson(await service.create(getCurrentUser(req), input)));
+    const user = getCurrentUser(req);
+    sendJson(res, 201, toJson(await service.withBalance(user, await service.create(user, input))));
   };
 
   const list: RouteHandler = async (req, res) => {
-    const accounts = await service.list(getCurrentUser(req));
-    sendJson(res, 200, accounts.map(toJson));
+    const user = getCurrentUser(req);
+    const accounts = await service.list(user);
+    // shortcut: one balance query per account, fine for a person's few accounts; sum in one query if lists grow.
+    sendJson(res, 200, (await Promise.all(accounts.map((a) => service.withBalance(user, a)))).map(toJson));
   };
 
   const get: RouteHandler = async (req, res, params) => {
@@ -39,7 +43,7 @@ export function createAccountController(service: AccountService) {
     const id = z.uuid().safeParse(params.id);
     const account = id.success ? await service.get(getCurrentUser(req), id.data) : null;
     if (!account) throw new HttpError(404, "Not Found");
-    sendJson(res, 200, toJson(account));
+    sendJson(res, 200, toJson(await service.withBalance(getCurrentUser(req), account)));
   };
 
   const balance: RouteHandler = async (req, res, params) => {

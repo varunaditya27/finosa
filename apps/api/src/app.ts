@@ -6,6 +6,8 @@ import { createRouter, type Route } from "./infrastructure/http/router.ts";
 import { createAccountRepository } from "./modules/accounts/accounts.repository.ts";
 import { createAccountRoutes } from "./modules/accounts/accounts.routes.ts";
 import { createAccountService } from "./modules/accounts/accounts.service.ts";
+import { createCategoryRepository } from "./modules/categories/categories.repository.ts";
+import { createCategoryRoutes } from "./modules/categories/categories.routes.ts";
 import { createTransactionRepository } from "./modules/transactions/transactions.repository.ts";
 import { createTransactionRoutes } from "./modules/transactions/transactions.routes.ts";
 import { createTransactionService } from "./modules/transactions/transactions.service.ts";
@@ -30,6 +32,7 @@ export function createApp({ logger, db }: { logger: Logger; db: PrismaClient }):
       ...createAccountRoutes(accountService),
       ...createTransactionRoutes(transactionService),
       ...createSummaryRoutes(summaryService),
+      ...createCategoryRoutes(createCategoryRepository(db)),
     ]),
   ];
   return withRequestHandling(createRouter(routes), logger);

@@ -118,3 +118,35 @@ describe("GET /accounts/:id/balance", () => {
     expect((await getBalance("00000000-0000-7000-8000-0000000000ff")).status).toBe(404);
   });
 });
+
+describe("balanceMinor on account responses", () => {
+  const list = async () => (await (await fetch(`${server.baseUrl}/api/v1/accounts`)).json()) as { id: string; balanceMinor: string }[];
+
+  it("lists each account with its own balance", async () => {
+    const a = await makeAccount();
+    const b = await makeAccount();
+    await addTransaction(a.id, "income", 200_000n, "2026-03-15");
+    await addTransaction(b.id, "expense", 50_000n, "2026-03-15");
+    await addTransaction(b.id, "expense", 9n, "2026-03-09");
+
+    const byId = Object.fromEntries((await list()).map((x) => [x.id, x.balanceMinor]));
+    expect(byId).toEqual({ [a.id]: "1200000", [b.id]: "950000" });
+  });
+
+  it("returns the balance when getting one account", async () => {
+    const account = await makeAccount();
+    await addTransaction(account.id, "income", 1n, "2026-03-10");
+    const body = (await (await fetch(`${server.baseUrl}/api/v1/accounts/${account.id}`)).json()) as { balanceMinor: string };
+    expect(body.balanceMinor).toBe("1000001");
+  });
+
+  it("returns the opening balance when creating an account", async () => {
+    const res = await fetch(`${server.baseUrl}/api/v1/accounts`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "New", type: "cash", openingBalanceMinor: "42000", openingBalanceDate: "2026-05-01" }),
+    });
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as { balanceMinor: string }).balanceMinor).toBe("42000");
+  });
+});
