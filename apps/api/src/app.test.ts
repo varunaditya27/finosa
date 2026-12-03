@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app.ts";
+import { createPrismaClient } from "./infrastructure/database/client.ts";
 import { startServer } from "./testing/start-server.ts";
 import { createTestLogger } from "./testing/test-logger.ts";
 
 let server: Awaited<ReturnType<typeof startServer>>;
 
 beforeAll(async () => {
-  server = await startServer(createApp({ logger: createTestLogger().logger }));
+  server = await startServer(createApp({ logger: createTestLogger().logger, db: createPrismaClient(process.env.TEST_DATABASE_URL ?? "") }));
 });
 
 afterAll(() => server.close());

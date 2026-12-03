@@ -1,0 +1,109 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/infrastructure/database/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountType {
+  bank
+  wallet
+  cash
+  other
+
+  @@map("account_type")
+}
+
+enum CategoryKind {
+  income
+  expense
+
+  @@map("category_kind")
+}
+
+enum TransactionKind {
+  income
+  expense
+
+  @@map("transaction_kind")
+}
+
+enum TransactionStatus {
+  posted
+  voided
+
+  @@map("transaction_status")
+}
+
+model User {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  accounts     Account[]
+  categories   Category[]
+  transactions Transaction[]
+
+  @@map("users")
+}
+
+model Account {
+  id                  String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId              String      @map("user_id") @db.Uuid
+  name                String
+  type                AccountType
+  currency            String      @default("INR") @db.Char(3)
+  openingBalanceMinor BigInt      @map("opening_balance_minor")
+  openingBalanceDate  DateTime    @map("opening_balance_date") @db.Date
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt           DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+  archivedAt          DateTime?   @map("archived_at") @db.Timestamptz()
+
+  user         User          @relation(fields: [userId], references: [id])
+  transactions Transaction[]
+
+  @@map("accounts")
+}
+
+model Category {
+  id     String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId String       @map("user_id") @db.Uuid
+  name   String
+  kind   CategoryKind
+
+  user         User          @relation(fields: [userId], references: [id])
+  transactions Transaction[]
+
+  @@unique([userId, kind, name])
+  @@map("categories")
+}
+
+model Transaction {
+  id             String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId         String            @map("user_id") @db.Uuid
+  accountId      String            @map("account_id") @db.Uuid
+  kind           TransactionKind
+  amountMinor    BigInt            @map("amount_minor")
+  currency       String            @default("INR") @db.Char(3)
+  status         TransactionStatus @default(posted)
+  effectiveDate  DateTime          @map("effective_date") @db.Date
+  description    String?
+  merchant       String?
+  categoryId     String?           @map("category_id") @db.Uuid
+  idempotencyKey String?           @map("idempotency_key")
+  replacesId     String?           @map("replaces_id") @db.Uuid
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+
+  user       User          @relation(fields: [userId], references: [id])
+  account    Account       @relation(fields: [accountId], references: [id])
+  category   Category?     @relation(fields: [categoryId], references: [id])
+  replaces   Transaction?  @relation("Replacement", fields: [replacesId], references: [id], onDelete: Restrict)
+  replacedBy Transaction[] @relation("Replacement")
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, accountId, effectiveDate(sort: Desc), id])
+  @@map("transactions")
+}

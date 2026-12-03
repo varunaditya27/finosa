@@ -40,7 +40,14 @@ export function parseWith<S extends z.ZodType>(schema: S, data: unknown): z.outp
   const result = schema.safeParse(data);
   if (result.success) return result.data;
   throw new HttpError(422, "Unprocessable Content", {
-    detail: "The request body failed validation.",
+    detail: "The request failed validation.",
     extensions: { errors: result.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })) },
+  });
+}
+
+export function invalidField(path: string, message: string): HttpError {
+  return new HttpError(422, "Unprocessable Content", {
+    detail: "The request failed validation.",
+    extensions: { errors: [{ path, message }] },
   });
 }

@@ -134,15 +134,17 @@ FR-11 and FR-12 are part of v0.1 (milestones M5 and M6) and are architecture-lea
 
 Illustrative resources, not a fixed contract:
 
-All paths sit under a version prefix, `/api/v1`, so a later breaking change can ship as `/api/v2`.
+All paths except `/health` sit under a version prefix, `/api/v1`, so a later breaking change can ship as `/api/v2`. This is decided and built. Recording a transaction requires an `Idempotency-Key` header, and transaction lists are paged with a cursor.
 
 - `GET /health`
-- `GET /api/v1/accounts`, `POST /api/v1/accounts`
+- `GET /api/v1/accounts`, `POST /api/v1/accounts`, `GET /api/v1/accounts/:id`, `GET /api/v1/accounts/:id/balance`
 - `GET /api/v1/transactions`, `POST /api/v1/transactions`, `PATCH /api/v1/transactions/:id`
 - `POST /api/v1/imports/preview`, `POST /api/v1/imports/commit`
-- `GET /api/v1/reports/monthly`
+- `GET /api/v1/summaries/monthly?month=YYYY-MM[&accountId=...]`
 
-Transfers use `POST /api/v1/transfers` (M4). `PATCH` edits notes and categories; amount, date and account corrections use a separate void-and-replace call. Define validation and error formats before implementing. Mutating endpoints should accept idempotency keys where needed.
+The balance is calculated, never stored: opening balance plus posted income minus posted expense, counting the opening date and later. The monthly summary returns income, expense and expense per category (with an `Uncategorized` bucket) for posted transactions from the first to the last day of the month. It counts all of the user's accounts unless `accountId` is given, and ignores opening dates. Amounts are text, in paise.
+
+Transfers use `POST /api/v1/transfers` (M4). `PATCH` edits notes and categories; amount, date and account corrections use a separate void-and-replace call, `POST /api/v1/transactions/:id/corrections`, which needs an `Idempotency-Key` header and answers 409 for a transaction that is already voided. Define validation and error formats before implementing. Mutating endpoints should accept idempotency keys where needed.
 
 ## 9. Non-goals for v0.1
 

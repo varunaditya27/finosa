@@ -1,9 +1,36 @@
 import type { RequestListener } from "node:http";
 import type { Logger } from "pino";
+import type { PrismaClient } from "./infrastructure/database/generated/client.ts";
 import { withRequestHandling } from "./infrastructure/http/pipeline.ts";
-import { createRouter } from "./infrastructure/http/router.ts";
+import { createRouter, type Route } from "./infrastructure/http/router.ts";
+import { createAccountRepository } from "./modules/accounts/accounts.repository.ts";
+import { createAccountRoutes } from "./modules/accounts/accounts.routes.ts";
+import { createAccountService } from "./modules/accounts/accounts.service.ts";
+import { createTransactionRepository } from "./modules/transactions/transactions.repository.ts";
+import { createTransactionRoutes } from "./modules/transactions/transactions.routes.ts";
+import { createTransactionService } from "./modules/transactions/transactions.service.ts";
+import { createSummaryRepository } from "./modules/summaries/summaries.repository.ts";
+import { createSummaryRoutes } from "./modules/summaries/summaries.routes.ts";
+import { createSummaryService } from "./modules/summaries/summaries.service.ts";
 import { healthRoutes } from "./modules/health/health.routes.ts";
 
-export function createApp({ logger }: { logger: Logger }): RequestListener {
-  return withRequestHandling(createRouter([...healthRoutes]), logger);
+const API_PREFIX = "/api/v1";
+const underApiPrefix = (routes: Route[]): Route[] => routes.map((r) => ({ ...r, path: API_PREFIX + r.path }));
+
+export function createApp({ logger, db }: { logger: Logger; db: PrismaClient }): RequestListener {
+  const accountService = createAccountService(createAccountRepository(db));
+  const transactionService = createTransactionService({
+    transactions: createTransactionRepository(db),
+    accounts: accountService,
+  });
+  const summaryService = createSummaryService({ summaries: createSummaryRepository(db), accounts: accountService });
+  const routes = [
+    ...healthRoutes,
+    ...underApiPrefix([
+      ...createAccountRoutes(accountService),
+      ...createTransactionRoutes(transactionService),
+      ...createSummaryRoutes(summaryService),
+    ]),
+  ];
+  return withRequestHandling(createRouter(routes), logger);
 }

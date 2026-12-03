@@ -1,8 +1,14 @@
 {
   "name": "finosa",
   "private": true,
-  "workspaces": ["apps/*"],
+  "workspaces": [
+    "apps/*"
+  ],
   "engines": {
     "node": ">=24"
+  },
+  "scripts": {
+    "db:up": "docker compose -f infra/compose.yaml --env-file apps/api/.env up -d --wait",
+    "db:down": "docker compose -f infra/compose.yaml --env-file apps/api/.env down"
   }
 }
