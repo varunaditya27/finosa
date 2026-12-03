@@ -12,6 +12,9 @@ export class ApiError extends Error {
   }
 }
 
+// shortcut: one limit for every request; a slow upload or a big list may need its own limit later.
+const TIMEOUT_MS = 10_000;
+
 type Options = { method?: string; body?: unknown; headers?: Record<string, string> };
 
 export async function apiFetch<T = unknown>(path: string, { method = "GET", body, headers }: Options = {}): Promise<T> {
@@ -25,8 +28,12 @@ export async function apiFetch<T = unknown>(path: string, { method = "GET", body
       method,
       headers: body === undefined ? headers : { "content-type": "application/json", ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new ApiError(0, "The server took too long to answer. Try again.");
+    }
     throw new ApiError(0, "Cannot reach the server. Check your connection and that it is running.");
   }
   if (!response.ok) throw await toApiError(response);

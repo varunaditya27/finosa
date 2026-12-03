@@ -72,6 +72,20 @@ describe("apiFetch", () => {
     expect(error).toMatchObject({ status: 0, message: "Cannot reach the server. Check your connection and that it is running." });
   });
 
+  it("gives every request a time limit", async () => {
+    fetchMock.mockReturnValue(reply(200, []));
+
+    await apiFetch("/x");
+
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("reports status 0 with a clear message when the server takes too long", async () => {
+    fetchMock.mockRejectedValue(Object.assign(new Error("The operation timed out."), { name: "TimeoutError" }));
+
+    await expect(apiFetch("/x")).rejects.toMatchObject({ status: 0, message: "The server took too long to answer. Try again." });
+  });
+
   it("fails clearly when the server address is not configured", async () => {
     delete process.env.EXPO_PUBLIC_API_URL;
 
