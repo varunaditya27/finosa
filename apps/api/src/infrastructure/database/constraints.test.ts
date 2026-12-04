@@ -41,6 +41,15 @@ function insertTransaction(
   );
 }
 
+function insertBatch(userId: string, accountId: string, key: string = randomUUID()) {
+  return pool.query(
+    `INSERT INTO import_batches
+       (user_id, account_id, file_checksum, row_count, imported_count, skipped_count, duplicate_count, failed_count, idempotency_key)
+     VALUES ($1, $2, 'abc123', 10, 8, 1, 1, 0, $3) RETURNING id`,
+    [userId, accountId, key],
+  );
+}
+
 beforeAll(() => pool.query("SELECT 1"));
 beforeEach(() => pool.query("TRUNCATE users CASCADE"));
 afterAll(() => pool.end());
@@ -116,5 +125,86 @@ describe("the database accepts valid rows", () => {
     const account = await insertAccount(user);
     await insertTransaction(user, account);
     await insertTransaction(user, account);
+  });
+});
+
+describe("imports", () => {
+  it("a transaction is manual unless said otherwise", async () => {
+    const user = await insertUser();
+    const account = await insertAccount(user);
+    await insertTransaction(user, account);
+    const { rows } = await pool.query("SELECT origin, import_batch_id FROM transactions");
+    expect(rows[0]).toEqual({ origin: "manual", import_batch_id: null });
+  });
+
+  it("an unknown transaction origin", async () => {
+    const user = await insertUser();
+    const account = await insertAccount(user);
+    await expect(
+      pool.query(
+        `INSERT INTO transactions (user_id, account_id, kind, amount_minor, effective_date, origin)
+         VALUES ($1, $2, 'expense', 100, '2026-01-15', 'telepathy')`,
+        [user, account],
+      ),
+    ).rejects.toMatchObject({ code: INVALID_ENUM_VALUE });
+  });
+
+  it("a transaction that points at an import batch that does not exist", async () => {
+    const user = await insertUser();
+    const account = await insertAccount(user);
+    await expect(
+      pool.query(
+        `INSERT INTO transactions (user_id, account_id, kind, amount_minor, effective_date, origin, import_batch_id)
+         VALUES ($1, $2, 'expense', 100, '2026-01-15', 'csv', $3)`,
+        [user, account, randomUUID()],
+      ),
+    ).rejects.toMatchObject({ code: FOREIGN_KEY_VIOLATION });
+  });
+
+  it("an import batch for an account that does not exist", async () => {
+    const user = await insertUser();
+    await expect(insertBatch(user, randomUUID())).rejects.toMatchObject({ code: FOREIGN_KEY_VIOLATION });
+  });
+
+  it("a second import batch with the same idempotency key for one user", async () => {
+    const user = await insertUser();
+    const account = await insertAccount(user);
+    await insertBatch(user, account, "k1");
+    await expect(insertBatch(user, account, "k1")).rejects.toMatchObject({ code: UNIQUE_VIOLATION });
+  });
+
+  it("the same idempotency key on import batches of two different users", async () => {
+    const [userA, userB] = [await insertUser(), await insertUser()];
+    await insertBatch(userA, await insertAccount(userA), "k1");
+    await insertBatch(userB, await insertAccount(userB), "k1");
+  });
+
+  it("two rows of one batch with the same reference and the same values", async () => {
+    const user = await insertUser();
+    const account = await insertAccount(user);
+    const { rows } = await insertBatch(user, account);
+    const insertRow = (row: number) =>
+      pool.query(
+        `INSERT INTO transactions
+           (user_id, account_id, kind, amount_minor, effective_date, description, origin, import_batch_id, source_reference, source_row)
+         VALUES ($1, $2, 'expense', 4000, '2026-01-15', 'Tea', 'csv', $3, 'REF1', $4)`,
+        [user, account, rows[0].id, row],
+      );
+    await insertRow(1);
+    await insertRow(2);
+  });
+
+  it("deleting an import batch that still has transactions", async () => {
+    const user = await insertUser();
+    const account = await insertAccount(user);
+    const { rows } = await insertBatch(user, account);
+    await pool.query(
+      `INSERT INTO transactions (user_id, account_id, kind, amount_minor, effective_date, origin, import_batch_id)
+       VALUES ($1, $2, 'expense', 100, '2026-01-15', 'csv', $3)`,
+      [user, account, rows[0].id],
+    );
+    await expect(pool.query("DELETE FROM import_batches WHERE id = $1", [rows[0].id])).rejects.toMatchObject({
+      code: RESTRICT_VIOLATION,
+    });
   });
 });

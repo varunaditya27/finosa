@@ -37,14 +37,22 @@ enum TransactionStatus {
   @@map("transaction_status")
 }
 
+enum TransactionOrigin {
+  manual
+  csv
+
+  @@map("transaction_origin")
+}
+
 model User {
   id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
 
-  accounts     Account[]
-  categories   Category[]
-  transactions Transaction[]
+  accounts      Account[]
+  categories    Category[]
+  transactions  Transaction[]
+  importBatches ImportBatch[]
 
   @@map("users")
 }
@@ -61,8 +69,9 @@ model Account {
   updatedAt           DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
   archivedAt          DateTime?   @map("archived_at") @db.Timestamptz()
 
-  user         User          @relation(fields: [userId], references: [id])
-  transactions Transaction[]
+  user          User          @relation(fields: [userId], references: [id])
+  transactions  Transaction[]
+  importBatches ImportBatch[]
 
   @@map("accounts")
 }
@@ -81,29 +90,55 @@ model Category {
 }
 
 model Transaction {
-  id             String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  userId         String            @map("user_id") @db.Uuid
-  accountId      String            @map("account_id") @db.Uuid
-  kind           TransactionKind
-  amountMinor    BigInt            @map("amount_minor")
-  currency       String            @default("INR") @db.Char(3)
-  status         TransactionStatus @default(posted)
-  effectiveDate  DateTime          @map("effective_date") @db.Date
-  description    String?
-  merchant       String?
-  categoryId     String?           @map("category_id") @db.Uuid
-  idempotencyKey String?           @map("idempotency_key")
-  replacesId     String?           @map("replaces_id") @db.Uuid
-  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt      DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+  id              String            @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId          String            @map("user_id") @db.Uuid
+  accountId       String            @map("account_id") @db.Uuid
+  kind            TransactionKind
+  amountMinor     BigInt            @map("amount_minor")
+  currency        String            @default("INR") @db.Char(3)
+  status          TransactionStatus @default(posted)
+  effectiveDate   DateTime          @map("effective_date") @db.Date
+  description     String?
+  merchant        String?
+  categoryId      String?           @map("category_id") @db.Uuid
+  idempotencyKey  String?           @map("idempotency_key")
+  replacesId      String?           @map("replaces_id") @db.Uuid
+  origin          TransactionOrigin @default(manual)
+  importBatchId   String?           @map("import_batch_id") @db.Uuid
+  sourceReference String?           @map("source_reference")
+  sourceRow       Int?              @map("source_row")
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
 
-  user       User          @relation(fields: [userId], references: [id])
-  account    Account       @relation(fields: [accountId], references: [id])
-  category   Category?     @relation(fields: [categoryId], references: [id])
-  replaces   Transaction?  @relation("Replacement", fields: [replacesId], references: [id], onDelete: Restrict)
-  replacedBy Transaction[] @relation("Replacement")
+  user        User          @relation(fields: [userId], references: [id])
+  account     Account       @relation(fields: [accountId], references: [id])
+  category    Category?     @relation(fields: [categoryId], references: [id])
+  replaces    Transaction?  @relation("Replacement", fields: [replacesId], references: [id], onDelete: Restrict)
+  replacedBy  Transaction[] @relation("Replacement")
+  importBatch ImportBatch?  @relation(fields: [importBatchId], references: [id], onDelete: Restrict)
 
   @@unique([userId, idempotencyKey])
   @@index([userId, accountId, effectiveDate(sort: Desc), id])
   @@map("transactions")
+}
+
+model ImportBatch {
+  id             String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  accountId      String   @map("account_id") @db.Uuid
+  fileChecksum   String   @map("file_checksum")
+  rowCount       Int      @map("row_count")
+  importedCount  Int      @map("imported_count")
+  skippedCount   Int      @map("skipped_count")
+  duplicateCount Int      @map("duplicate_count")
+  failedCount    Int      @map("failed_count")
+  idempotencyKey String   @map("idempotency_key")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  user         User          @relation(fields: [userId], references: [id])
+  account      Account       @relation(fields: [accountId], references: [id])
+  transactions Transaction[]
+
+  @@unique([userId, idempotencyKey])
+  @@map("import_batches")
 }
