@@ -36,7 +36,7 @@ Correctness checks, authorization and the core database write stay inside the co
 
 **C. Transactional outbox.** Insert the transaction and an outbox record in one PostgreSQL transaction. A separate worker polls unprocessed records and dispatches them after commit. This fixes the dual-write failure where the database commit succeeds but publishing fails. It does not give exactly-once processing. *Built in M6* (section 15).
 
-**D. Consumer reliability.** Store the processed `event_id` per consumer and make changes idempotent. Retry transient failures with backoff, and quarantine events that keep failing (also called dead-lettering). Handle a crash after the consumer did its work but before it acknowledged. *Built in M6, except a way to put quarantined events back in the queue.*
+**D. Consumer reliability.** Store the processed `event_id` per consumer and make changes idempotent. Retry transient failures with backoff, and quarantine events that keep failing (also called dead-lettering). Handle a crash after the consumer did its work but before it acknowledged. *Built in M6.*
 
 **E. Broker.** Compare RabbitMQ and Kafka against actual needs: routing, throughput, replay, ordering, operating effort, cost. Add one only if it solves or teaches something that a database-backed worker cannot. *Not started (M8).*
 
@@ -168,7 +168,7 @@ In the code, event contracts are in `modules/transactions/transactions.events.ts
 - Event contracts are documented and versioned. *Met* for the three events.
 - The transaction and its outbox row are written atomically. *Met* for recording, corrections and category changes. Imports are not covered yet.
 - Retries do not duplicate financial side effects. *Met:* the inbox skips repeats and rebuilding makes any repeat harmless.
-- Failed events are recoverable and observable. *Observable:* met. *Recoverable:* automatic retries are met, but putting a quarantined event back in the queue by hand is not built.
+- Failed events are recoverable and observable. *Observable:* met. *Recoverable:* met. Retries are automatic, and `npm run requeue` lists quarantined events and puts them back.
 - Reconciliation confirms projections match source data. *Met:* `npm run reconcile`.
 - A developer can explain and reproduce every failure drill. *Met* through the tests and the drill script in section 10.
 
@@ -220,4 +220,6 @@ The decision is recorded in [ADR 0005](adr/0005-transactional-outbox.md). This s
 
 **Phase 2 check (by hand, 2026-12-09).** With the real API and worker running, a ₹250 expense in Account A in November, then a correction to ₹260 in Account B in December, then a category change: after each step the monthly totals showed exactly the current picture, with the November row gone after the correction. All four events were delivered and `npm run reconcile` reported a match. A test through the service, outbox, worker and projector does the same, and removing either the voided or the category handler from the list makes it fail.
 
-Still to build: imports as an event source, `LISTEN/NOTIFY` as a faster wake-up beside the poll, and a way to put quarantined events back in the queue (proposed, not decided).
+**Requeue.** `npm run requeue` lists the quarantined events (and changes nothing). With `--all`, or with one or more `--id` values, it puts quarantined events back as new, due now, with a fresh set of attempts, for after the cause is fixed. Only quarantined events are touched, so a delivered, pending or processing event is never changed, even if its id is given. The last error code stays on the row until the event is delivered.
+
+Still to build: imports as an event source, `LISTEN/NOTIFY` as a faster wake-up beside the poll.

@@ -7,6 +7,7 @@
     "test": "vitest run",
     "dev": "tsx --env-file-if-exists=.env src/server.ts",
     "worker": "tsx --env-file-if-exists=.env src/worker.ts",
+    "requeue": "tsx --env-file=.env scripts/ops/requeue.ts",
     "reconcile": "tsx --env-file=.env scripts/ops/reconcile.ts",
     "drill:workers": "tsx --env-file=.env scripts/drill/workers.ts",
     "bench:outbox": "tsx --env-file=.env scripts/bench/outbox.ts",

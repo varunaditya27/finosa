@@ -110,6 +110,23 @@ export function createOutboxRepository(db: PrismaClient) {
       return { outbox, inbox };
     },
 
+    async listQuarantined(): Promise<{ id: string; eventType: string; attempts: number; lastErrorCode: string | null; occurredAt: Date }[]> {
+      const rows = await db.outboxEvent.findMany({ where: { status: "quarantined" }, orderBy: [{ occurredAt: "asc" }, { id: "asc" }] });
+      return rows.map((r) => ({ id: r.id, eventType: r.eventType, attempts: r.attempts, lastErrorCode: r.lastErrorCode, occurredAt: r.occurredAt }));
+    },
+
+    /**
+     * Puts quarantined events back as new and due now, with a fresh set of attempts, for after the cause is fixed.
+     * Only quarantined rows are touched. With no ids, every quarantined event is put back. Returns how many.
+     */
+    async requeue(ids?: string[]): Promise<number> {
+      const { count } = await db.outboxEvent.updateMany({
+        where: { status: "quarantined", ...(ids ? { id: { in: ids } } : {}) },
+        data: { status: "pending", attempts: 0, availableAt: new Date(), lockedUntil: null },
+      });
+      return count;
+    },
+
     async quarantine(id: string, errorCode: string): Promise<void> {
       await db.outboxEvent.updateMany({
         where: { id, status: "processing" },

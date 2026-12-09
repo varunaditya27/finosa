@@ -17,7 +17,7 @@ Recording a transaction and announcing it are two writes to two places. If the p
 - A failed handler puts the row back with a later retry time: a wait that doubles from 1 second up to 60 seconds, with a random part so many retries do not fire together. After 5 attempts, for an event type nobody handles, or when the handler throws `PermanentFailure`, the row is quarantined. Only the error's class name is stored and logged.
 - Delivery is at least once. A consumer writes a row in `processed_events` (unique per consumer and event id) in the same database transaction as its work, and rebuilds derived data from the ledger instead of adding to it. A repeat, or events arriving out of order, then leaves the same state.
 - The worker stops starting events from a batch once 80% of the lease is used and hands the rest back without charging an attempt.
-- Delivered events and inbox rows are deleted after 7 days. Quarantined, pending and processing events are never deleted.
+- Delivered events and inbox rows are deleted after 7 days. Quarantined, pending and processing events are never deleted. `npm run requeue` lists quarantined events and puts them back, with a fresh set of attempts, once the cause is fixed.
 - No external broker for now. ADR 0006 will compare RabbitMQ and Kafka at M8. `LISTEN/NOTIFY` may later wake the worker sooner, with the table staying the source of truth and a slow poll as the safety net.
 
 The numbers (poll interval, lease, attempts, backoff, batch size, retention) are placeholders chosen for learning and are set in one place, `DEFAULT_OUTBOX_CONFIG`.

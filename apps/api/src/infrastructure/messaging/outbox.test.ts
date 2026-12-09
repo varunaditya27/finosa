@@ -355,3 +355,59 @@ describe("a batch that outlives its lease", () => {
     expect(handled).toEqual(ids);
   });
 });
+
+describe("requeueing quarantined events", () => {
+  const add = (status: "pending" | "processing" | "delivered" | "quarantined", attempts = 5, errorCode: string | null = "TypeError") =>
+    db.outboxEvent.create({
+      data: { eventType: "transaction.recorded.v1", aggregateId: crypto.randomUUID(), payload: {}, status, attempts, lastErrorCode: errorCode, availableAt: minutesAhead(30) },
+    });
+
+  it("lists quarantined events with what is needed to decide", async () => {
+    const quarantined = await add("quarantined", 5, "no_handler");
+    await add("pending");
+    await add("delivered");
+    expect(await outbox.listQuarantined()).toEqual([
+      { id: quarantined.id, eventType: "transaction.recorded.v1", attempts: 5, lastErrorCode: "no_handler", occurredAt: quarantined.occurredAt },
+    ]);
+  });
+
+  it("puts the chosen quarantined events back as new, due now, and counts them", async () => {
+    const a = await add("quarantined");
+    const b = await add("quarantined");
+    const untouched = await add("quarantined");
+    expect(await outbox.requeue([a.id, b.id])).toBe(2);
+    for (const event of [a, b]) {
+      const stored = await row(event.id);
+      expect(stored).toMatchObject({ status: "pending", attempts: 0, lockedUntil: null });
+      expect(stored.availableAt.getTime()).toBeLessThanOrEqual(Date.now());
+    }
+    expect((await row(untouched.id)).status).toBe("quarantined");
+  });
+
+  it("puts every quarantined event back when asked for all", async () => {
+    await add("quarantined");
+    await add("quarantined");
+    await add("pending");
+    expect(await outbox.requeue()).toBe(2);
+    expect(await outbox.listQuarantined()).toEqual([]);
+  });
+
+  it("never touches an event that is not quarantined, even when its id is given", async () => {
+    const others = await Promise.all((["pending", "processing", "delivered"] as const).map((status) => add(status, 2)));
+    expect(await outbox.requeue(others.map((e) => e.id))).toBe(0);
+    for (const event of others) expect(await row(event.id)).toMatchObject({ status: event.status, attempts: 2 });
+  });
+
+  it("lets a worker deliver an event it quarantined earlier once a handler exists", async () => {
+    const event = await addEvent({ eventType: "late.handler.v1" });
+    const logger = createTestLogger().logger;
+    await createOutboxWorker({ outbox, handlers: {}, logger }).runOnce();
+    expect((await row(event.id)).status).toBe("quarantined");
+
+    await outbox.requeue([event.id]);
+    const handler = vi.fn(async () => {});
+    await createOutboxWorker({ outbox, handlers: { "late.handler.v1": handler }, logger }).runOnce();
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(await row(event.id)).toMatchObject({ status: "delivered", attempts: 1 });
+  });
+});
