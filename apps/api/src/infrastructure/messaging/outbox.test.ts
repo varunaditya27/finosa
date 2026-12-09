@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { createTestLogger } from "../../testing/test-logger.ts";
 import { createPrismaClient } from "../database/client.ts";
 import { createOutboxRepository } from "./outbox.repository.ts";
-import { createOutboxWorker, retryDelayMs, type OutboxHandler } from "./outbox.worker.ts";
+import { createOutboxWorker, PermanentFailure, retryDelayMs, type OutboxHandler } from "./outbox.worker.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || new URL(url).pathname !== "/finosa_test") {
@@ -153,6 +153,17 @@ describe("the worker", () => {
     }
     expect(await row(event.id)).toMatchObject({ status: "quarantined", attempts: 3, lastErrorCode: "Error" });
     expect(await worker.runOnce()).toBe(0);
+  });
+
+  it("quarantines at once when the handler says the failure is permanent", async () => {
+    const event = await addEvent();
+    const handler = vi.fn(async () => {
+      throw new PermanentFailure("malformed event with private detail 98765");
+    });
+    const { worker, logged } = makeWorker({ "transaction.recorded.v1": handler });
+    await worker.runOnce();
+    expect(await row(event.id)).toMatchObject({ status: "quarantined", attempts: 1, lastErrorCode: "PermanentFailure" });
+    expect(JSON.stringify(logged.lines)).not.toContain("98765");
   });
 
   it("quarantines an event nobody handles, without retrying", async () => {

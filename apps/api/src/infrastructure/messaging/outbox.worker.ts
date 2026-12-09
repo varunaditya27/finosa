@@ -26,6 +26,11 @@ export interface OutboxEvent {
   payload: unknown;
 }
 
+/** Thrown by a handler when retrying cannot help, such as a malformed event. The event is quarantined at once. */
+export class PermanentFailure extends Error {
+  override name = "PermanentFailure";
+}
+
 export type OutboxHandler = (event: OutboxEvent) => Promise<void>;
 
 /** Capped exponential backoff. Half of it is fixed and half random, so retries of many events do not fire together. */
@@ -55,7 +60,7 @@ export function createOutboxWorker(deps: {
       // Only the error's class name is stored and logged: its message could contain financial details.
       const errorCode = err instanceof Error ? err.name : "unknown";
       logger.warn({ eventId: event.id, eventType: event.eventType, attempts: event.attempts, errorCode }, "an outbox event failed");
-      if (event.attempts >= config.maxAttempts) await outbox.quarantine(event.id, errorCode);
+      if (err instanceof PermanentFailure || event.attempts >= config.maxAttempts) await outbox.quarantine(event.id, errorCode);
       else await outbox.retryLater(event.id, retryDelayMs(event.attempts, config, random), errorCode);
     }
   }
