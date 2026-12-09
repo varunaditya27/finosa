@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
 import { useState } from "react";
-import type { Transaction } from "@/domain/types";
+import type { Transaction, TxKind } from "@/domain/types";
 import { apiFetch } from "./client";
 import { createKeyKeeper } from "./idempotency";
 import { pageFromJson, transactionFromJson, type TransactionJson, type TransactionPageJson } from "./mappers";
@@ -20,7 +20,7 @@ export function useCreateTransaction() {
   const queryClient = useQueryClient();
   const [keeper] = useState(() => createKeyKeeper(randomUUID));
   return useMutation({
-    mutationFn: async (transaction: Omit<Transaction, "id">) => {
+    mutationFn: async (transaction: Omit<Transaction, "id" | "kind" | "counterpartAccountId"> & { kind: TxKind }) => {
       const body = {
         accountId: transaction.accountId,
         kind: transaction.kind,

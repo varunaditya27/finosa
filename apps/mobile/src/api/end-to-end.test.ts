@@ -189,4 +189,34 @@ function realFetch(input: string | URL | Request, init: RequestInit = {}): Promi
     expect(await on(`${year}-12-31`)).toBe(88000n);
     await expect(apiFetch(`/api/v1/accounts/${account.id}/balance?asOf=${year - 1}-12-31`)).rejects.toMatchObject({ status: 422 });
   });
+
+  it("moves money between two accounts once, and shows it once in the history", async () => {
+    const year = 3900 + Math.floor(Math.random() * 90);
+    const open = (name: string) =>
+      apiFetch<AccountJson>("/api/v1/accounts", {
+        method: "POST",
+        body: { name: `${name} ${Date.now()}`, type: "bank", openingBalanceMinor: "100000", openingBalanceDate: `${year}-01-01` },
+      }).then(accountFromJson);
+    const from = await open("E2E from");
+    const to = await open("E2E to");
+
+    const keeper = createKeyKeeper(() => `e2e-transfer-${Date.now()}-${Math.random()}`);
+    const body = { fromAccountId: from.id, toAccountId: to.id, amountMinor: "25000", effectiveDate: `${year}-04-10` };
+    const send = () =>
+      apiFetch<{ id: string }>("/api/v1/transfers", { method: "POST", body, headers: { "Idempotency-Key": keeper.keyFor(body) } });
+    const first = await send();
+    expect((await send()).id).toBe(first.id);
+
+    const balances = Object.fromEntries((await apiFetch<AccountJson[]>("/api/v1/accounts")).map(accountFromJson).map((a) => [a.id, a.balance]));
+    expect(balances[from.id]).toBe(75000n);
+    expect(balances[to.id]).toBe(125000n);
+
+    const all = pageFromJson(await apiFetch<TransactionPageJson>(`/api/v1/transactions${transactionListQuery({ month: `${year}-04` }, null)}`));
+    expect(all.items).toHaveLength(1);
+    expect(all.items[0]).toMatchObject({ kind: "transfer_out", accountId: from.id, counterpartAccountId: to.id });
+    expect(all.totals).toEqual({ count: 1, income: 0n, expense: 0n });
+
+    const summary = summaryFromJson(await apiFetch<MonthlySummaryJson>(`/api/v1/summaries/monthly?month=${year}-04`));
+    expect(summary).toMatchObject({ income: 0n, expense: 0n });
+  });
 });

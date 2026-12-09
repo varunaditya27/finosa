@@ -50,6 +50,8 @@ describe("transactionFromJson", () => {
     description: null,
     categoryId: null,
     replacesId: null,
+    transferId: null,
+    counterpartAccountId: null,
     createdAt: "2026-03-20T10:00:00.000Z",
   } as const;
 
@@ -62,6 +64,14 @@ describe("transactionFromJson", () => {
       date: "2026-03-20",
       description: "",
       categoryId: null,
+      counterpartAccountId: null,
+    });
+  });
+
+  it("keeps the account on the other side of a transfer leg", () => {
+    expect(transactionFromJson({ ...json, kind: "transfer_out", transferId: "x1", counterpartAccountId: "a2" })).toMatchObject({
+      kind: "transfer_out",
+      counterpartAccountId: "a2",
     });
   });
 
@@ -91,6 +101,8 @@ describe("pageFromJson", () => {
           description: "Pay",
           categoryId: null,
           replacesId: null,
+          transferId: null,
+          counterpartAccountId: null,
           createdAt: "2026-12-02T00:00:00.000Z",
         },
       ],

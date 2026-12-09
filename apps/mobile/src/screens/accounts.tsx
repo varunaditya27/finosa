@@ -48,6 +48,7 @@ export function Accounts() {
             records, not from a bank. Tap an account to check it against a bank statement.
           </AppText>
           <Button title="Add transaction" onPress={() => router.push("/add-transaction")} />
+          {accounts.length > 1 ? <Button title="Add transfer" variant="secondary" onPress={() => router.push("/add-transfer")} /> : null}
         </>
       )}
     </Screen>

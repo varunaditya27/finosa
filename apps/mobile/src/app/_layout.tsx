@@ -34,6 +34,7 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen name="add-transaction" options={{ presentation: "modal" }} />
           <Stack.Screen name="add-account" options={{ presentation: "modal" }} />
+          <Stack.Screen name="add-transfer" options={{ presentation: "modal" }} />
           <Stack.Screen name="import" options={{ presentation: "modal" }} />
           <Stack.Screen name="change-category" options={{ presentation: "modal" }} />
           <Stack.Screen name="check-balance" options={{ presentation: "modal" }} />

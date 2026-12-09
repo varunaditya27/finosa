@@ -1,4 +1,4 @@
-import type { TxKind } from "./types";
+import type { TransferKind, TxKind } from "./types";
 
 export type ParseResult = { ok: true; paise: bigint } | { ok: false; error: string };
 
@@ -42,7 +42,7 @@ export function formatRupees(paise: bigint): string {
   return `${negative ? "−" : ""}₹${grouped}.${cents}`;
 }
 
-export function formatSigned(kind: TxKind, paise: bigint): string {
+export function formatSigned(kind: TxKind | TransferKind, paise: bigint): string {
   if (paise === 0n) return formatRupees(0n);
-  return `${kind === "income" ? "+" : "−"}${formatRupees(paise)}`;
+  return `${kind === "income" || kind === "transfer_in" ? "+" : "−"}${formatRupees(paise)}`;
 }

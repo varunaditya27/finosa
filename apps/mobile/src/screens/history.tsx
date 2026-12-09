@@ -15,6 +15,7 @@ import { Screen } from "@/components/screen";
 import { UNCATEGORIZED } from "@/domain/categories";
 import { formatDay, formatMonth, isValidDate } from "@/domain/dates";
 import { formatSigned } from "@/domain/money";
+import { isTransfer, transferLabel } from "@/domain/transfers";
 import { colors, spacing } from "@/theme";
 
 export function History() {
@@ -27,6 +28,7 @@ export function History() {
   const { data: accounts } = useAccounts();
   const { data: categories = [] } = useCategories();
 
+  const accountNames = Object.fromEntries((accounts ?? []).map((a) => [a.id, a.name]));
   const categoryName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? "Uncategorized";
   const categoryOptions = [...categories.map((c) => ({ value: c.id, label: c.name })), { value: UNCATEGORIZED, label: "Uncategorized" }];
   const rows = transactions.data?.pages.flatMap((page) => page.items) ?? [];
@@ -90,22 +92,32 @@ export function History() {
           ) : (
             <>
               <Card padded={false}>
-                {rows.map((tx, index) => (
-                  <ListRow
-                    key={tx.id}
-                    first={index === 0}
-                    title={tx.description || categoryName(tx.categoryId)}
-                    subtitle={`${formatDay(tx.date)} · ${accounts?.find((a) => a.id === tx.accountId)?.name ?? "Unknown account"} · ${categoryName(tx.categoryId)}`}
-                    amount={formatSigned(tx.kind, tx.amount)}
-                    amountColor={tx.kind === "income" ? colors.positive : colors.ink}
-                    onPress={() =>
-                      router.push({
-                        pathname: "/change-category",
-                        params: { id: tx.id, kind: tx.kind, categoryId: tx.categoryId ?? "", title: tx.description || categoryName(tx.categoryId) },
-                      })
-                    }
-                  />
-                ))}
+                {rows.map((tx, index) =>
+                  isTransfer(tx.kind) ? (
+                    <ListRow
+                      key={tx.id}
+                      first={index === 0}
+                      title={transferLabel(tx, accountNames)}
+                      subtitle={`${formatDay(tx.date)} · Transfer${tx.description ? ` · ${tx.description}` : ""}`}
+                      amount={formatSigned(tx.kind, tx.amount)}
+                    />
+                  ) : (
+                    <ListRow
+                      key={tx.id}
+                      first={index === 0}
+                      title={tx.description || categoryName(tx.categoryId)}
+                      subtitle={`${formatDay(tx.date)} · ${accountNames[tx.accountId] ?? "Unknown account"} · ${categoryName(tx.categoryId)}`}
+                      amount={formatSigned(tx.kind, tx.amount)}
+                      amountColor={tx.kind === "income" ? colors.positive : colors.ink}
+                      onPress={() =>
+                        router.push({
+                          pathname: "/change-category",
+                          params: { id: tx.id, kind: tx.kind, categoryId: tx.categoryId ?? "", title: tx.description || categoryName(tx.categoryId) },
+                        })
+                      }
+                    />
+                  ),
+                )}
               </Card>
               {transactions.isFetchNextPageError ? (
                 <AppText variant="caption" color={colors.attention}>
