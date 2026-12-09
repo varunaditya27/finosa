@@ -40,7 +40,7 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 | **Retention** | How long old records are kept before they are deleted. FinOSA deletes delivered events after 7 days. |
 | **`LISTEN/NOTIFY`** | A PostgreSQL feature: a program asks to be told when another announces something, so it need not keep checking. The announcement is not stored for a program that is not listening. See [NOTIFY](https://www.postgresql.org/docs/current/sql-notify.html). |
 | **Modular monolith** | One deployable program split internally into clearly separated modules. |
-| **ORM** | Object-relational mapper: a library that lets code read and write database rows as TypeScript objects instead of hand-written SQL. FinOSA plans to use Prisma. |
+| **ORM** | Object-relational mapper: a library that lets code read and write database rows as TypeScript objects instead of hand-written SQL. FinOSA uses Prisma. |
 | **Migration** | A versioned script that changes the database's structure, so every environment can be brought to the same state. |
 | **Dead-letter** | Another name for quarantine: parking an event that keeps failing so it can be inspected instead of retried forever. |
 | **Zod** | A library that checks incoming data (for example JSON from the app) against a described shape when the program runs. |

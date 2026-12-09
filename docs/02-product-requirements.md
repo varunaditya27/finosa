@@ -88,8 +88,8 @@ Test cases and issues should reference these IDs.
 | FR-08 | Prevent duplicate ingestion | Must (for import) | Re-importing a file does not silently add matching rows |
 | FR-09 | Record audit metadata for changes | Must | Created and updated timestamps and origin are available |
 | FR-10 | Health endpoint and structured errors | Must | Health check is distinct from authenticated endpoints |
-| FR-11 | Publish an event after a durable transaction write | After outbox milestone | Handler receives a consistent transaction ID despite retries |
-| FR-12 | Safely reprocess failed event delivery | After outbox milestone | Retries cannot repeat side effects |
+| FR-11 | Publish an event after a durable transaction write | Should (M6) | Handler receives a consistent transaction ID despite retries |
+| FR-12 | Safely reprocess failed event delivery | Should (M6) | Retries cannot repeat side effects |
 | FR-13 | Correct a transaction's amount, date or account | Must | The original is voided and kept; a replacement is posted; totals use only the replacement |
 | FR-14 | Record a transfer between two owned accounts | Should (M4) | Both sides are written together; combined net worth is unchanged |
 | FR-15 | Delete an account and all its data | Must | All accounts, transactions, categories and import records are removed; no uploaded file remains |
@@ -138,7 +138,8 @@ All paths except `/health` sit under a version prefix, `/api/v1`, so a later bre
 
 - `GET /health`
 - `GET /api/v1/accounts`, `POST /api/v1/accounts`, `GET /api/v1/accounts/:id`, `GET /api/v1/accounts/:id/balance`, `GET /api/v1/categories`
-- `GET /api/v1/transactions`, `POST /api/v1/transactions`, `PATCH /api/v1/transactions/:id`
+- `GET /api/v1/transactions`, `POST /api/v1/transactions`, `PATCH /api/v1/transactions/:id`, `POST /api/v1/transactions/:id/corrections`
+- `POST /api/v1/transfers`
 - `POST /api/v1/imports/preview`, `POST /api/v1/imports/commit`
 - `GET /api/v1/summaries/monthly?month=YYYY-MM[&accountId=...]`
 

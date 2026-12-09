@@ -152,7 +152,7 @@ Then add event-based reactions, first in process for learning, then durable. Int
 - Each PR states why, what changed, how it was tested, and any data or migration impact.
 - Keep commits small. Never commit secrets or real financial data.
 
-**CI (once code exists):** install, typecheck, lint, unit tests, database integration tests, build. Add secret scanning and dependency updates when the workflow settles.
+**CI (planned, not set up yet):** install, typecheck, lint, unit tests, database integration tests, build. Add secret scanning and dependency updates when the workflow settles.
 
 ## 4. Definition of done for a feature
 
@@ -189,6 +189,8 @@ Answer from first principles before moving on:
 
 ## 7. Next actions
 
-1. Write ADRs 0001 (modular monolith), 0002 (HTTP layer) and 0003 (money representation) from the decisions already made.
-2. Scaffold the workspace and API only. Prove one health endpoint before adding other infrastructure.
-3. Implement the account and transaction model with tests before any AI layer.
+1. Finish M6 on the `durable-events` branch: publish an event for imports (one per batch), add the `LISTEN/NOTIFY` wake-up beside the poll, then open the pull request.
+2. M7, first intelligence, once M6 is merged.
+3. The login milestone, before any real data or hosting.
+
+Still open from earlier milestones: basic GitHub Actions (an M0 deliverable that is not set up yet), and a backup and restore plan before real data.

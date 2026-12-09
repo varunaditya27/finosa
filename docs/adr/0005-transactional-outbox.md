@@ -12,7 +12,7 @@ Recording a transaction and announcing it are two writes to two places. If the p
 
 ## Decision
 
-- Saving a new transaction also inserts a row in `outbox_events`, in the same database transaction. Both are saved or neither is. The event's id is the outbox row's id. The event carries ids only, never amounts or descriptions.
+- Saving a new transaction, correcting one (a voided event for the original and a recorded event for the replacement) and setting a category each also insert rows in `outbox_events`, in the same database transaction as the change. The change and its events are saved together or not at all. The event's id is the outbox row's id. The event carries ids only, never amounts or descriptions.
 - A separate worker process (`npm run worker`) delivers the rows. It polls every second. One statement claims a batch: `UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP LOCKED)`, which marks the rows as processing with a 30 second lease and counts an attempt. A row whose lease has run out belongs to a dead worker and can be claimed again.
 - A failed handler puts the row back with a later retry time: a wait that doubles from 1 second up to 60 seconds, with a random part so many retries do not fire together. After 5 attempts, for an event type nobody handles, or when the handler throws `PermanentFailure`, the row is quarantined. Only the error's class name is stored and logged.
 - Delivery is at least once. A consumer writes a row in `processed_events` (unique per consumer and event id) in the same database transaction as its work, and rebuilds derived data from the ledger instead of adding to it. A repeat, or events arriving out of order, then leaves the same state.
@@ -35,7 +35,7 @@ The numbers (poll interval, lease, attempts, backoff, batch size, retention) are
 - Duplicates can happen: when a worker dies after its consumer committed but before the row was marked delivered, and when one handler runs longer than the lease. Every consumer must tolerate them.
 - Two writers share `monthly_totals`, kept apart by two locks: a per-month advisory lock for handlers (an application-defined lock that PostgreSQL releases when the transaction ends, [Explicit Locking](https://www.postgresql.org/docs/current/explicit-locking.html)), and a table lock for the full rebuild.
 - Rebuilding a month per event is simple and correct, but one busy account-month serialises the workers on its lock. Measured on one laptop: 398 events per second with 6 workers when all transactions shared one account and two months, and at least 562 when spread over 24 accounts (the recorder's limit). The import milestone will publish one event per import batch, so a large import rebuilds each month once.
-- Corrections, transfers and imports publish no event yet, so `monthly_totals` goes stale for them until their milestones. `npm run reconcile` shows the difference and `--rebuild` repairs it.
+- Transfers write no event, because totals leave them out. Imports write none yet, so `monthly_totals` goes stale for imported rows until the import milestone. `npm run reconcile` shows the difference and `--rebuild` repairs it.
 - The worker is a second entry file in `apps/api`, sharing the database code. Splitting it into its own package later is a move, not a rewrite.
 - The timings were measured against a local database. Network latency to a hosted database is untested.
 - Detail, measurements and drills are in [Event-Driven Design](../05-event-driven-design.md).

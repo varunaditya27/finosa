@@ -2,7 +2,7 @@
 
 # System Architecture
 
-Status: design decisions recorded; nothing is implemented yet. Components marked "later" do not exist in the initial scaffold.
+Status: design decisions recorded. The API, the mobile app and the outbox worker are built. Components marked "later" (the ML service, a message broker) do not exist yet.
 
 </div>
 
@@ -14,7 +14,7 @@ Start as a modular monolith: one deployable backend, one mobile app, one relatio
   <img src="diagrams/architecture-overview.png" alt="Mobile app calls the Node.js API over HTTPS; the API reads and writes PostgreSQL; a worker polls the database later." width="100%">
 </p>
 
-Essential user-facing writes are synchronous. Heavier reactions become asynchronous once durable event delivery exists.
+Essential user-facing writes are synchronous. Reactions that can lag, such as monthly totals, are asynchronous: the API saves an event in the database and a separate worker delivers it.
 
 ## 2. Units and responsibilities
 
@@ -23,7 +23,7 @@ Essential user-facing writes are synchronous. Heavier reactions become asynchron
 | Mobile app | React Native with Expo | UI, input validation, navigation | The ledger as source of truth |
 | API service | Node.js + TypeScript on plain `node:http`, with small supporting libraries such as Zod | Auth boundary, orchestration, validation, domain actions | Long-running AI or background jobs |
 | PostgreSQL | Local Docker database | Durable account and transaction state | Business decisions |
-| Worker (later) | Node.js + TypeScript | Async processing, event delivery | Primary request validation |
+| Worker | Node.js + TypeScript, a second entry file in `apps/api` | Async processing, event delivery, keeping monthly totals | Primary request validation |
 | ML service (later) | Python with FastAPI, in `ml/`, managed by `uv` | Model inference and training scripts | Financial truth, ledger writes. Details in [AI and ML Design](07-ai-ml-design.md) |
 | Message broker (optional, later) | RabbitMQ or Kafka, to be evaluated | Durable transport and routing | Authoritative financial data |
 
@@ -35,7 +35,7 @@ The API uses Node's built-in `node:http` module instead of an application framew
   <img src="diagrams/repository-layout.svg" alt="Planned repository layout: apps, packages, docs and infra, with the API split into business modules and an infrastructure folder." width="100%">
 </p>
 
-Create a directory only when it holds real code. The API is organised by feature first: each module owns its own rules and exposes a narrow interface, so other modules do not reach into its tables. Modules planned for v0.1 are accounts, transactions, imports and reports. Pure rules used by several modules, such as the money amount check, live in `src/shared/`. Code common to all requests (config, HTTP, logging) lives in `src/infrastructure/`. Auth, users, budgets and insights come later. The Python ML service lives in `ml/` at the repo root and is not part of the npm workspaces. `packages/financial-core` is created only if pure money logic must be shared between the API and the mobile app.
+Create a directory only when it holds real code. The API is organised by feature first: each module owns its own rules and exposes a narrow interface, so other modules do not reach into its tables. Modules built so far are accounts, categories, transactions, transfers, imports and summaries (plus a health endpoint). Pure rules used by several modules, such as the money amount check, live in `src/shared/`. Code common to all requests (config, HTTP, logging) lives in `src/infrastructure/`. Auth, users, budgets and insights come later. The Python ML service lives in `ml/` at the repo root and is not part of the npm workspaces. `packages/financial-core` is created only if pure money logic must be shared between the API and the mobile app.
 
 ### Layers inside a module
 
@@ -51,7 +51,7 @@ Each feature keeps its layers together (for example `transaction.routes.ts`, `.c
 | Integrations | Isolate outside systems such as a financial-data source or an AI provider |
 | Domain | Financial concepts and rules: money, transactions, balances |
 
-`app.ts` assembles repositories, services and controllers (the composition root: the one place where parts are wired together, passed in as constructor or factory arguments). `server.ts` only starts the network listener. Keeping them apart lets tests build the app without opening a port.
+`app.ts` assembles repositories, services and controllers (the composition root: the one place where parts are wired together, passed in as constructor or factory arguments). `server.ts` only starts the network listener, and `worker.ts` starts the outbox worker. Keeping `app.ts` apart lets tests build the app without opening a port.
 
 ## 4. Request flow
 
@@ -71,7 +71,7 @@ For `POST /transactions`:
 ## 5. Command, query, event
 
 - **Command:** a request to do something, such as `RecordTransaction`. It can fail and needs authorization and invariant checks.
-- **Query:** a read, such as monthly spending. Initially it reads directly from the authoritative tables.
+- **Query:** a read, such as monthly spending. Queries read the authoritative tables. The `monthly_totals` table is built by the worker and no endpoint reads it yet.
 - **Event:** a past fact, such as `transaction.recorded.v1`. It is not an instruction to any particular consumer.
 
 Avoid turning an in-process method call into a broker message, or delaying a required write for the sake of architectural purity.
@@ -81,7 +81,7 @@ Avoid turning an in-process method call into a broker message, or delaying a req
 - PostgreSQL is the source of truth for accounts and posted transactions.
 - At MVP scale, prefer synchronous reads from authoritative tables.
 - Derived projections updated asynchronously are eventually consistent: they may lag the latest write.
-- Provide reconciliation and rebuild tools before relying on any projection.
+- Provide reconciliation and rebuild tools before relying on any projection. Both exist for `monthly_totals`: `npm run reconcile` compares it with the ledger, and `-- --rebuild` clears and rebuilds it.
 - The transaction write and the outbox insert are atomic.
 
 ## 7. Authentication and security
@@ -101,7 +101,7 @@ Choose between tokens and server sessions in the login milestone, before any pub
 
 **Start small:** a health endpoint, structured logs with correlation IDs, a migration workflow, integration tests against PostgreSQL, one-command local setup.
 
-**When events arrive:** trace IDs across producers and consumers, outbox backlog and age, retry counts, redacted failure reasons, projection lag, alerts on stuck processing.
+**When events arrive:** built so far are the outbox backlog and the age of the oldest unfinished event (logged every minute, as a warning when anything is quarantined), retry counts, and failure reasons reduced to an error class name. Not built yet: trace IDs across producers and consumers (events carry no correlation id) and alerts on stuck processing.
 
 **Deployment path:** local processes, then Docker Compose, then one hosted API and database, then an optional separate worker, then Kubernetes as a learning milestone rather than an MVP requirement.
 
@@ -121,6 +121,7 @@ Choose between tokens and server sessions in the login milestone, before any pub
 | Prisma ORM, pinned to 7.x | Chosen | Typed data access and managed migrations. The version 8 release candidate is not used until it is stable. Database rules such as `CHECK (amount_minor > 0)` are added by hand-editing the generated migration SQL |
 | npm workspaces | Chosen | Ships with Node.js; no extra tool to learn |
 | Fonts: Petrona and Familjen Grotesk, via `@expo-google-fonts` | Chosen | Distinctive pair that both include the rupee sign and open-licensed. Familjen Grotesk's digits align by default. Petrona needs tabular numerals switched on for any number. Details in the [brand guidelines](../assets/brand/BRAND_GUIDELINES.md) |
+| Outbox table and a polling worker | Chosen ([ADR 0005](adr/0005-transactional-outbox.md)) | Durable delivery with no new infrastructure; PostgreSQL already holds the data |
 | Broker | Deferred (M8) | Choose when consumer delivery needs are shown |
 | Kubernetes | Deferred | Learn once deployments and worker scaling exist |
 
