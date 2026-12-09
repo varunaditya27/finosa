@@ -45,6 +45,8 @@ const correctionSchema = z
   })
   .refine((change) => Object.values(change).some((value) => value !== undefined), "give at least one field to correct");
 
+const categorySchema = z.strictObject({ categoryId: z.uuid().nullable() });
+
 const toJson = (tx: Transaction) => ({
   ...tx,
   amountMinor: tx.amountMinor.toString(),
@@ -74,6 +76,14 @@ export function createTransactionController(service: TransactionService) {
     sendJson(res, 201, toJson(await service.correct(getCurrentUser(req), key, id.data, change)));
   };
 
+  const setCategory: RouteHandler = async (req, res, params) => {
+    const id = z.uuid().safeParse(params.id);
+    if (!id.success) throw new HttpError(404, "Not Found");
+    const { categoryId } = parseWith(categorySchema, await readJsonBody(req));
+
+    sendJson(res, 200, toJson(await service.setCategory(getCurrentUser(req), id.data, categoryId)));
+  };
+
   const list: RouteHandler = async (req, res) => {
     const query = parseWith(
       listQuerySchema,
@@ -90,5 +100,5 @@ export function createTransactionController(service: TransactionService) {
     });
   };
 
-  return { record, correct, list };
+  return { record, correct, setCategory, list };
 }

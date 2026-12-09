@@ -66,6 +66,8 @@ export interface TransactionRepository {
   /** Over everything the filter matches, ignoring the cursor and the limit. */
   totals(userId: string, filter: ListFilter): Promise<Totals>;
   // shortcut: categories have no module yet, move this when they get one.
+  /** Sets or clears the category of a posted transaction. Null when it is missing or no longer posted. */
+  updateCategory(userId: string, id: string, categoryId: string | null): Promise<Transaction | null>;
   findCategory(userId: string, id: string): Promise<{ id: string; kind: CategoryKind } | null>;
 }
 
@@ -176,6 +178,11 @@ export function createTransactionRepository(db: PrismaClient): TransactionReposi
         incomeMinor: sumOf("income"),
         expenseMinor: sumOf("expense"),
       };
+    },
+    async updateCategory(userId, id, categoryId) {
+      const { count } = await db.transaction.updateMany({ where: { id, userId, status: "posted" }, data: { categoryId } });
+      if (count === 0) return null;
+      return toTransaction(await db.transaction.findFirstOrThrow({ where: { id, userId } }));
     },
     async findCategory(userId, id) {
       return db.category.findFirst({ where: { id, userId }, select: { id: true, kind: true } });

@@ -43,13 +43,15 @@ export function createTransactionService(deps: { transactions: TransactionReposi
   const { transactions, accounts } = deps;
 
   // An account that is missing and one that belongs to someone else look identical on purpose.
+  async function checkCategory(userId: string, categoryId: string, kind: NewTransaction["kind"]): Promise<void> {
+    const category = await transactions.findCategory(userId, categoryId);
+    if (!category) throw invalidField("categoryId", "unknown category");
+    if (category.kind !== kind) throw invalidField("categoryId", `not an ${kind} category`);
+  }
+
   async function checkReferences(userId: string, input: NewTransaction): Promise<void> {
     if (!(await accounts.get(userId, input.accountId))) throw invalidField("accountId", "unknown account");
-    if (input.categoryId) {
-      const category = await transactions.findCategory(userId, input.categoryId);
-      if (!category) throw invalidField("categoryId", "unknown category");
-      if (category.kind !== input.kind) throw invalidField("categoryId", `not an ${input.kind} category`);
-    }
+    if (input.categoryId) await checkCategory(userId, input.categoryId, input.kind);
   }
 
   return {
@@ -96,6 +98,18 @@ export function createTransactionService(deps: { transactions: TransactionReposi
       if (winner) return replayCorrection(winner, id, change);
       throw new HttpError(409, "Conflict", {
         detail: "This transaction was already voided. Correct its replacement instead.",
+      });
+    },
+
+    async setCategory(userId: string, id: string, categoryId: string | null): Promise<Transaction> {
+      const original = await transactions.find(userId, id);
+      if (!original) throw new HttpError(404, "Not Found");
+      if (categoryId) await checkCategory(userId, categoryId, original.kind);
+
+      const updated = original.status === "posted" ? await transactions.updateCategory(userId, id, categoryId) : null;
+      if (updated) return updated;
+      throw new HttpError(409, "Conflict", {
+        detail: "This transaction was voided. Change the category of its replacement instead.",
       });
     },
 
