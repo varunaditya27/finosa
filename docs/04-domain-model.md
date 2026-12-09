@@ -133,7 +133,7 @@ An uploaded file is deleted as soon as the import finishes. Only its checksum an
 
 ## 8. Corrections and audit
 
-Category and description edits change the record in place and update `updated_at`. Recording a transaction, correcting one and changing a category each also save an outbox event in the same database transaction, so the monthly totals are updated by the worker. Changing an amount, date or account is a correction: the original is set to `voided` (kept, excluded from balances and totals) and a replacement is posted with `replaces_id` pointing to it. Nothing posted is hard-deleted, so every past total can be explained. Deleting an account is the one exception: it removes all of that user's data.
+Category and description edits change the record in place and update `updated_at`. Recording a transaction, correcting one, changing a category and committing an import each also save an outbox event in the same database transaction, so the monthly totals are updated by the worker. Changing an amount, date or account is a correction: the original is set to `voided` (kept, excluded from balances and totals) and a replacement is posted with `replaces_id` pointing to it. Nothing posted is hard-deleted, so every past total can be explained. Deleting an account is the one exception: it removes all of that user's data.
 
 Record each transaction's origin (`manual`, `csv`, later `integration`) and use stable identifiers, so history stays explainable even if UI labels change.
 
