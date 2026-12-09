@@ -98,6 +98,12 @@ export function History() {
                     subtitle={`${formatDay(tx.date)} · ${accounts?.find((a) => a.id === tx.accountId)?.name ?? "Unknown account"} · ${categoryName(tx.categoryId)}`}
                     amount={formatSigned(tx.kind, tx.amount)}
                     amountColor={tx.kind === "income" ? colors.positive : colors.ink}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/change-category",
+                        params: { id: tx.id, kind: tx.kind, categoryId: tx.categoryId ?? "", title: tx.description || categoryName(tx.categoryId) },
+                      })
+                    }
                   />
                 ))}
               </Card>

@@ -1,3 +1,4 @@
+import { invalidField } from "../../infrastructure/http/request-body.ts";
 import type { Account, AccountRepository, NewAccount } from "./accounts.repository.ts";
 
 export function createAccountService(repository: AccountRepository) {
@@ -8,7 +9,15 @@ export function createAccountService(repository: AccountRepository) {
     async withBalance(userId: string, account: Account) {
       return { ...account, balanceMinor: await repository.balanceOf(userId, account) };
     },
-    balance: (userId: string, id: string) => repository.balance(userId, id),
+    async balance(userId: string, id: string, asOf?: string) {
+      const account = await repository.find(userId, id);
+      if (!account) return null;
+      // Before the opening date the account had no money to count, and the formula would quietly return the opening balance.
+      if (asOf && asOf < account.openingBalanceDate) {
+        throw invalidField("asOf", `the account opened on ${account.openingBalanceDate}`);
+      }
+      return repository.balance(userId, id, asOf);
+    },
   };
 }
 

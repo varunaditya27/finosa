@@ -29,3 +29,10 @@ export function useCreateAccount() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: accountsKey }),
   });
 }
+
+/** The balance of one account on a past day, worked out by the server from the records. */
+export const useBalanceOn = () =>
+  useMutation({
+    mutationFn: async ({ id, asOf }: { id: string; asOf: string }) =>
+      BigInt((await apiFetch<{ balanceMinor: string }>(`/api/v1/accounts/${id}/balance?asOf=${asOf}`)).balanceMinor),
+  });

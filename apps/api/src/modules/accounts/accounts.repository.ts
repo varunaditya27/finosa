@@ -25,9 +25,10 @@ export interface AccountRepository {
   create(userId: string, input: NewAccount): Promise<Account>;
   list(userId: string): Promise<Account[]>;
   find(userId: string, id: string): Promise<Account | null>;
-  balance(userId: string, id: string): Promise<Balance | null>;
+  /** With asOf (YYYY-MM-DD), counts transactions up to and including that day. */
+  balance(userId: string, id: string, asOf?: string): Promise<Balance | null>;
   /** The balance of an account the caller already holds, so no second lookup is needed. */
-  balanceOf(userId: string, account: Account): Promise<bigint>;
+  balanceOf(userId: string, account: Account, asOf?: string): Promise<bigint>;
 }
 
 type Row = Awaited<ReturnType<PrismaClient["account"]["findFirstOrThrow"]>>;
@@ -48,14 +49,14 @@ export function createAccountRepository(db: PrismaClient): AccountRepository {
     return row ? toAccount(row) : null;
   };
 
-  const balanceOf = async (userId: string, account: Account) => {
+  const balanceOf = async (userId: string, account: Account, asOf?: string) => {
     const totals = await db.transaction.groupBy({
       by: ["kind"],
       where: {
         accountId: account.id,
         userId,
         status: "posted",
-        effectiveDate: { gte: new Date(account.openingBalanceDate) },
+        effectiveDate: { gte: new Date(account.openingBalanceDate), lte: asOf ? new Date(asOf) : undefined },
       },
       _sum: { amountMinor: true },
     });
@@ -77,13 +78,13 @@ export function createAccountRepository(db: PrismaClient): AccountRepository {
       const rows = await db.account.findMany({ where: { userId }, orderBy: { id: "asc" } });
       return rows.map(toAccount);
     },
-    async balance(userId, id) {
+    async balance(userId, id, asOf) {
       const account = await find(userId, id);
       if (!account) return null;
       return {
         accountId: id,
         currency: account.currency,
-        balanceMinor: await balanceOf(userId, account),
+        balanceMinor: await balanceOf(userId, account, asOf),
         openingBalanceDate: account.openingBalanceDate,
       };
     },

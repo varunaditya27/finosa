@@ -135,4 +135,58 @@ function realFetch(input: string | URL | Request, init: RequestInit = {}): Promi
     expect(again.counts).toMatchObject({ new: 0, duplicates: 3 });
     expect(again.previouslyImported).not.toBeNull();
   });
+
+  it("changes a category in place and clears it again", async () => {
+    const month = `${3100 + Math.floor(Math.random() * 400)}-06`;
+    const account = accountFromJson(
+      await apiFetch<AccountJson>("/api/v1/accounts", {
+        method: "POST",
+        body: { name: `E2E category ${Date.now()}`, type: "bank", openingBalanceMinor: "0", openingBalanceDate: "2000-01-01" },
+      }),
+    );
+    const food = (await apiFetch<CategoryJson[]>("/api/v1/categories")).map(categoryFromJson).find((c) => c.kind === "expense");
+    const created = transactionFromJson(
+      await apiFetch<TransactionJson>("/api/v1/transactions", {
+        method: "POST",
+        body: { accountId: account.id, kind: "expense", amountMinor: "4000", effectiveDate: `${month}-10` },
+        headers: { "Idempotency-Key": `e2e-category-${Date.now()}-${Math.random()}` },
+      }),
+    );
+    expect(created.categoryId).toBeNull();
+
+    const set = transactionFromJson(
+      await apiFetch<TransactionJson>(`/api/v1/transactions/${created.id}`, { method: "PATCH", body: { categoryId: food!.id } }),
+    );
+    expect(set).toEqual({ ...created, categoryId: food!.id });
+    const summary = summaryFromJson(await apiFetch<MonthlySummaryJson>(`/api/v1/summaries/monthly?month=${month}`));
+    expect(summary.expenseByCategory).toEqual([{ categoryId: food!.id, name: food!.name, total: 4000n }]);
+
+    const cleared = transactionFromJson(
+      await apiFetch<TransactionJson>(`/api/v1/transactions/${created.id}`, { method: "PATCH", body: { categoryId: null } }),
+    );
+    expect(cleared.categoryId).toBeNull();
+  });
+
+  it("gives the balance on a past day, for checking against a statement", async () => {
+    const year = 3600 + Math.floor(Math.random() * 300);
+    const account = accountFromJson(
+      await apiFetch<AccountJson>("/api/v1/accounts", {
+        method: "POST",
+        body: { name: `E2E asOf ${Date.now()}`, type: "bank", openingBalanceMinor: "100000", openingBalanceDate: `${year}-01-01` },
+      }),
+    );
+    for (const [date, amountMinor] of [[`${year}-02-10`, "5000"], [`${year}-03-10`, "7000"]]) {
+      await apiFetch<TransactionJson>("/api/v1/transactions", {
+        method: "POST",
+        body: { accountId: account.id, kind: "expense", amountMinor, effectiveDate: date },
+        headers: { "Idempotency-Key": `e2e-asof-${Date.now()}-${Math.random()}` },
+      });
+    }
+    const on = async (date: string) =>
+      BigInt((await apiFetch<{ balanceMinor: string }>(`/api/v1/accounts/${account.id}/balance?asOf=${date}`)).balanceMinor);
+    expect(await on(`${year}-01-31`)).toBe(100000n);
+    expect(await on(`${year}-02-10`)).toBe(95000n);
+    expect(await on(`${year}-12-31`)).toBe(88000n);
+    await expect(apiFetch(`/api/v1/accounts/${account.id}/balance?asOf=${year - 1}-12-31`)).rejects.toMatchObject({ status: 422 });
+  });
 });

@@ -1,5 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { AppText } from "@/components/app-text";
+import { FocusPressable } from "@/components/focus-pressable";
 import { colors, spacing } from "@/theme";
 
 type Props = {
@@ -8,12 +9,15 @@ type Props = {
   amount: string;
   amountColor?: string;
   first?: boolean;
+  /** Makes the whole row a button. */
+  onPress?: () => void;
 };
 
 // Rows sit inside one Card and are separated by hairlines, not one box per row.
-export function ListRow({ title, subtitle, amount, amountColor = colors.ink, first }: Props) {
-  return (
-    <View style={[styles.row, !first && styles.divider]}>
+export function ListRow({ title, subtitle, amount, amountColor = colors.ink, first, onPress }: Props) {
+  const style = [styles.row, !first && styles.divider];
+  const content = (
+    <>
       <View style={styles.text}>
         <AppText variant="bodyStrong" selectable>
           {title}
@@ -25,7 +29,14 @@ export function ListRow({ title, subtitle, amount, amountColor = colors.ink, fir
       <AppText variant="bodyStrong" color={amountColor} numeric selectable>
         {amount}
       </AppText>
-    </View>
+    </>
+  );
+  return onPress ? (
+    <FocusPressable ringInset role="button" onPress={onPress} style={style}>
+      {content}
+    </FocusPressable>
+  ) : (
+    <View style={style}>{content}</View>
   );
 }
 

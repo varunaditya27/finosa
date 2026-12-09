@@ -41,3 +41,13 @@ export function useCreateTransaction() {
     onSuccess: () => queryClient.invalidateQueries(),
   });
 }
+
+export function useSetCategory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, categoryId }: { id: string; categoryId: string | null }) =>
+      apiFetch<TransactionJson>(`/api/v1/transactions/${id}`, { method: "PATCH", body: { categoryId } }),
+    // The monthly totals and the category filter both depend on this, so everything is fetched again.
+    onSuccess: () => queryClient.invalidateQueries(),
+  });
+}

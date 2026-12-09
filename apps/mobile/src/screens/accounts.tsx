@@ -39,12 +39,13 @@ export function Accounts() {
                 title={account.name}
                 subtitle={`${ACCOUNT_TYPE_LABEL[account.type]} · counted from ${formatDay(account.openingDate)}`}
                 amount={formatRupees(account.balance)}
+                onPress={() => router.push({ pathname: "/check-balance", params: { id: account.id, name: account.name } })}
               />
             ))}
           </Card>
           <AppText variant="caption" color={colors.muted}>
             Each balance is the opening balance plus income minus expenses since the opening date. The server works it out from the
-            records, not from a bank.
+            records, not from a bank. Tap an account to check it against a bank statement.
           </AppText>
           <Button title="Add transaction" onPress={() => router.push("/add-transaction")} />
         </>
