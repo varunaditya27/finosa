@@ -169,22 +169,30 @@ Current recommendation: neither on day one. Use a PostgreSQL outbox and worker f
 - Reconciliation confirms projections match source data.
 - A developer can explain and reproduce every failure drill.
 
-## 14. Built in M5
+## 14. Built in M5 (replaced in M6)
 
-The in-memory bus described here was removed in M6, when `record()` started writing an outbox row instead. It is kept as the record of what M5 taught.
+M5 published `transaction.recorded.v1` through an in-memory bus after `record()` saved a row. It taught three things, and the code was deleted once the outbox replaced it:
 
-`transactions.service.ts` publishes `transaction.recorded.v1` after `record()` saves a new row. A replay of the same idempotency key, a failed validation and a failed save publish nothing. Corrections, transfers and imports publish nothing yet.
-
-`infrastructure/events/event-bus.ts` wraps Node's `EventEmitter`. Listeners run in the caller's request, in registration order, and `emit()` stops at the first one that throws. An unguarded listener could therefore fail a request whose money is already saved, and could stop later listeners from running. An async listener that rejects would be an unhandled rejection. The bus guards each listener on its own, so a sync throw or an async rejection is logged (error and event type only) and the others still run. One subscriber, `transactions.audit.ts`, counts recorded transactions per user, skips an event id it has already seen and logs ids only.
-
-**Which crashes lose an in-memory event.** The save commits first, then the event is published, so there is a gap between the two:
+- `EventEmitter` runs listeners one after another inside the caller's request, and `emit()` stops at the first one that throws. An unguarded listener could fail a request whose money was already saved and starve the listeners after it. The fix was to guard each listener on its own.
+- A listener that returns a rejected promise is an unhandled rejection unless it is caught.
+- The save commits first and the event is published second, so there is a gap between them:
 
 | Crash point | Result |
 |---|---|
 | Before the database commit | No transaction and no event. Correct. |
-| After the commit, before or during `publish` | The transaction exists, the event is gone for good, and nothing records that it was owed. |
-| After the listeners ran | Nothing lost, but the audit counts reset on restart because they live in memory. |
+| After the commit, before or during the publish | The transaction exists, the event is gone for good, and nothing records that it was owed. |
+| After the listeners ran | Nothing lost, but anything kept in memory, such as a counter, resets on restart. |
 
-The middle row is the dual-write failure. It is why an in-memory event cannot carry a financial side effect, and why M6 writes the event into the database in the same transaction as the row.
+The middle row is the dual-write failure. It is why an in-memory event cannot carry a financial side effect.
 
-The envelope omits `correlationId` and `aggregateVersion` from section 5 until a consumer needs them.
+## 15. Built in M6 (in progress)
+
+**Writing the event.** `create` in `transactions.repository.ts` saves the transaction and its outbox row in one database transaction. A failed outbox insert rolls the transaction back, and a replay or a lost idempotency race writes no second row. The envelope's `eventId` is the outbox row's id. Corrections, transfers and imports write no event yet.
+
+**Claiming.** `infrastructure/messaging/outbox.repository.ts` claims rows with one statement: `UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP LOCKED)`. It takes pending rows that are due, and processing rows whose lease has run out, which belong to a dead worker. Skipped rows are the ones another worker holds. The claim adds one to `attempts`, so an event that keeps killing its worker runs out of attempts instead of looping forever.
+
+**Delivering.** `outbox.worker.ts` runs one batch at a time. A handler that succeeds marks the row delivered. A handler that throws sends the row back with a later retry time, using a capped exponential wait with random jitter. After the last allowed attempt, or for an event type with no handler, the row is quarantined. Only the error's class name is stored, because an error message could contain financial details.
+
+**Placeholder values, not measured:** poll every 1 second, 30 second lease, 5 attempts, a 1 second wait that doubles up to 60 seconds, batches of 10.
+
+Still to build: the consumer and monthly-totals table, the worker process, reconciliation and backlog numbers, corrections and imports as event sources, and `LISTEN/NOTIFY` as a faster wake-up beside the poll.
