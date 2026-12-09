@@ -292,3 +292,66 @@ describe("the worker loop", () => {
     await running;
   });
 });
+
+describe("the backlog", () => {
+  const add = (status: "pending" | "processing" | "delivered" | "quarantined", ageMinutes: number, attempts = 0) =>
+    db.outboxEvent.create({
+      data: { eventType: "x", aggregateId: crypto.randomUUID(), payload: {}, status, attempts, occurredAt: minutesAgo(ageMinutes) },
+    });
+
+  it("counts events by state and gives the age of the oldest one not yet delivered", async () => {
+    await add("pending", 10);
+    await add("pending", 3, 2);
+    await add("processing", 5);
+    await add("delivered", 60);
+    await add("quarantined", 90);
+    const backlog = await outbox.backlog();
+    expect(backlog).toMatchObject({ pending: 2, retrying: 1, processing: 1, quarantined: 1 });
+    expect(backlog.oldestUnfinishedSeconds).toBeGreaterThanOrEqual(600);
+    expect(backlog.oldestUnfinishedSeconds).toBeLessThan(620);
+  });
+
+  it("has no age and no counts when everything is delivered", async () => {
+    await add("delivered", 60);
+    expect(await outbox.backlog()).toEqual({ pending: 0, retrying: 0, processing: 0, quarantined: 0, oldestUnfinishedSeconds: null });
+  });
+
+  it("is logged by the worker loop, as a warning when something is quarantined", async () => {
+    await add("pending", 1);
+    await add("quarantined", 1);
+    const logged = createTestLogger();
+    const worker = createOutboxWorker({ outbox, handlers: {}, logger: logged.logger, config: { pollIntervalMs: 10, backlogIntervalMs: 0 } });
+    const stop = new AbortController();
+    const running = worker.run(stop.signal);
+    await vi.waitFor(() => expect(logged.lines.some((l) => l.msg === "outbox backlog")).toBe(true), { timeout: 3000 });
+    stop.abort();
+    await running;
+    expect(logged.lines.find((l) => l.msg === "outbox backlog")).toMatchObject({ level: 40, quarantined: 1 });
+  });
+});
+
+describe("a batch that outlives its lease", () => {
+  it("hands back the events it has no time left for, without charging them an attempt", async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 4; i++) ids.push((await addEvent({ availableAt: minutesAgo(10 - i) })).id);
+    const handled: string[] = [];
+    const worker = createOutboxWorker({
+      outbox,
+      logger: createTestLogger().logger,
+      config: { leaseSeconds: 1, batchSize: 4 },
+      handlers: {
+        "transaction.recorded.v1": async (event) => {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          handled.push(event.id);
+        },
+      },
+    });
+
+    await worker.runOnce();
+    expect(handled).toEqual(ids.slice(0, 2));
+    for (const id of ids.slice(2)) expect(await row(id)).toMatchObject({ status: "pending", attempts: 0, lockedUntil: null });
+
+    await worker.runOnce();
+    expect(handled).toEqual(ids);
+  });
+});

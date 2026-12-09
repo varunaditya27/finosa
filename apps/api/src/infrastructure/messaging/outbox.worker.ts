@@ -11,6 +11,7 @@ export interface OutboxConfig {
   maxDelayMs: number;
   retentionDays: number;
   pruneIntervalMs: number;
+  backlogIntervalMs: number;
 }
 
 // Placeholder values chosen for learning, not measured. Revisit with real backlog numbers (M6 metrics).
@@ -23,7 +24,11 @@ export const DEFAULT_OUTBOX_CONFIG: OutboxConfig = {
   maxDelayMs: 60_000,
   retentionDays: 7,
   pruneIntervalMs: 3_600_000,
+  backlogIntervalMs: 60_000,
 };
+
+// Past this share of the lease the worker stops starting events from a batch, so none of them is claimed twice.
+const LEASE_BUDGET = 0.8;
 
 export interface OutboxEvent {
   id: string;
@@ -73,7 +78,15 @@ export function createOutboxWorker(deps: {
   /** Claims one batch and handles it one event at a time. Returns how many events it claimed. */
   async function runOnce(): Promise<number> {
     const claimed = await outbox.claim(config.batchSize, config.leaseSeconds);
-    for (const event of claimed) await process(event);
+    if (claimed.length > 0) logger.debug({ claimed: claimed.length }, "claimed a batch");
+    const deadline = Date.now() + config.leaseSeconds * 1000 * LEASE_BUDGET;
+    for (const [i, event] of claimed.entries()) {
+      if (i > 0 && Date.now() > deadline) {
+        await outbox.release(claimed.slice(i).map((e) => e.id));
+        break;
+      }
+      await process(event);
+    }
     return claimed.length;
   }
 
@@ -83,7 +96,15 @@ export function createOutboxWorker(deps: {
     /** Polls until the signal aborts. It finishes the batch it is working on first, so no event is cut off. */
     async run(signal: AbortSignal): Promise<void> {
       let lastPrune = 0;
+      let lastBacklog = 0;
       while (!signal.aborted) {
+        if (Date.now() - lastBacklog >= config.backlogIntervalMs) {
+          lastBacklog = Date.now();
+          await outbox.backlog().then(
+            (backlog) => logger[backlog.quarantined > 0 ? "warn" : "info"](backlog, "outbox backlog"),
+            (err) => logger.error({ err }, "reading the backlog failed"),
+          );
+        }
         if (Date.now() - lastPrune >= config.pruneIntervalMs) {
           lastPrune = Date.now();
           await outbox.prune(config.retentionDays).then(

@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../database/generated/client.ts";
+import { Prisma, type PrismaClient } from "../database/generated/client.ts";
 
 export interface ClaimedEvent {
   id: string;
@@ -14,6 +14,16 @@ interface ClaimedRow {
   payload: unknown;
   attempts: number;
   available_at: Date;
+}
+
+export interface Backlog {
+  pending: number;
+  /** Pending events that already failed at least once and wait for their next try. */
+  retrying: number;
+  processing: number;
+  quarantined: number;
+  /** Age in seconds of the oldest event that is pending or processing, or null when there is none. */
+  oldestUnfinishedSeconds: number | null;
 }
 
 export function createOutboxRepository(db: PrismaClient) {
@@ -57,6 +67,34 @@ export function createOutboxRepository(db: PrismaClient) {
             last_error_code = ${errorCode},
             available_at = now() + ${delayMs}::double precision * interval '1 millisecond'
         WHERE id = ${id}::uuid AND status = 'processing'`;
+    },
+
+    /** Gives claimed events back untouched, undoing the attempt the claim counted, so they are not charged for it. */
+    async release(ids: string[]): Promise<void> {
+      if (ids.length === 0) return;
+      await db.$executeRaw`
+        UPDATE outbox_events SET status = 'pending', locked_until = NULL, attempts = attempts - 1
+        WHERE id IN (${Prisma.join(ids)}) AND status = 'processing'`;
+    },
+
+    /** Delivered rows are left out of the filter on purpose, so this stays cheap however many of them there are. */
+    async backlog(): Promise<Backlog> {
+      const [row] = await db.$queryRaw<
+        { pending: bigint; retrying: bigint; processing: bigint; quarantined: bigint; oldest: number | null }[]
+      >`
+        SELECT count(*) FILTER (WHERE status = 'pending') AS pending,
+               count(*) FILTER (WHERE status = 'pending' AND attempts > 0) AS retrying,
+               count(*) FILTER (WHERE status = 'processing') AS processing,
+               count(*) FILTER (WHERE status = 'quarantined') AS quarantined,
+               extract(epoch FROM now() - min(occurred_at) FILTER (WHERE status IN ('pending', 'processing')))::float8 AS oldest
+        FROM outbox_events WHERE status IN ('pending', 'processing', 'quarantined')`;
+      return {
+        pending: Number(row!.pending),
+        retrying: Number(row!.retrying),
+        processing: Number(row!.processing),
+        quarantined: Number(row!.quarantined),
+        oldestUnfinishedSeconds: row!.oldest,
+      };
     },
 
     /**
