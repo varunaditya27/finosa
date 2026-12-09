@@ -1,4 +1,4 @@
-import { accountFromJson, categoryFromJson, pageFromJson, summaryFromJson, transactionFromJson } from "./mappers";
+import { accountFromJson, categoryFromJson, pageFromJson, previewFromJson, summaryFromJson, transactionFromJson } from "./mappers";
 
 describe("accountFromJson", () => {
   it("turns paise text into exact numbers and keeps the balance", () => {
@@ -124,5 +124,26 @@ describe("summaryFromJson", () => {
         { categoryId: null, name: "Uncategorized", total: 150000n },
       ],
     });
+  });
+});
+
+describe("previewFromJson", () => {
+  it("turns each row's amount text into an exact number and leaves error rows as they are", () => {
+    const row = { date: "2026-03-04", description: "Tea", amountMinor: "4050", kind: "expense" as const, reference: null };
+    const errors = [{ field: "amount", message: "Enter an amount greater than 0." }];
+    const preview = previewFromJson({
+      previouslyImported: null,
+      counts: { rows: 2, new: 1, duplicates: 0, errors: 1 },
+      rows: [
+        { line: 2, status: "new", row },
+        { line: 3, status: "error", errors },
+      ],
+    });
+
+    expect(preview.rows).toEqual([
+      { line: 2, status: "new", row: { date: "2026-03-04", description: "Tea", amount: 4050n, kind: "expense", reference: null } },
+      { line: 3, status: "error", errors },
+    ]);
+    expect(preview.counts.new).toBe(1);
   });
 });

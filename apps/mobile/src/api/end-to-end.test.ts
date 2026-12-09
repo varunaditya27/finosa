@@ -7,15 +7,19 @@
  */
 import http from "node:http";
 import { apiFetch } from "./client";
+import { defaultKeptLines } from "@/domain/imports";
 import { createKeyKeeper } from "./idempotency";
 import {
   accountFromJson,
   categoryFromJson,
   pageFromJson,
+  previewFromJson,
   summaryFromJson,
   transactionFromJson,
   type AccountJson,
   type CategoryJson,
+  type ImportBatchJson,
+  type ImportPreviewJson,
   type MonthlySummaryJson,
   type TransactionJson,
   type TransactionPageJson,
@@ -96,5 +100,39 @@ function realFetch(input: string | URL | Request, init: RequestInit = {}): Promi
       { categoryId: food!.id, name: food!.name, total: 12550n },
       { categoryId: null, name: "Uncategorized", total: 4500n },
     ]);
+  });
+
+  it("imports a file once, even when the commit is repeated, and flags the same file the second time", async () => {
+    const year = 2500 + Math.floor(Math.random() * 500);
+    const account = accountFromJson(
+      await apiFetch<AccountJson>("/api/v1/accounts", {
+        method: "POST",
+        body: { name: `E2E import ${Date.now()}`, type: "bank", openingBalanceMinor: "0", openingBalanceDate: "2000-01-01" },
+      }),
+    );
+    const csv = `date,description,amount,direction\n${year}-03-04,Tea,40.50,expense\n${year}-03-05,Salary,500,income\n${year}-03-04,Tea,40.50,expense`;
+    const file = { accountId: account.id, csv };
+
+    const preview = previewFromJson(await apiFetch<ImportPreviewJson>("/api/v1/imports/preview", { method: "POST", body: file }));
+    expect(preview.rows.map((r) => r.status)).toEqual(["new", "new", "duplicate"]);
+    expect(defaultKeptLines(preview.rows)).toEqual([2, 3]);
+
+    const keeper = createKeyKeeper(() => `e2e-import-${Date.now()}-${Math.random()}`);
+    const body = { ...file, keepLines: defaultKeptLines(preview.rows) };
+    const send = () =>
+      apiFetch<ImportBatchJson>("/api/v1/imports/commit", { method: "POST", body, headers: { "Idempotency-Key": keeper.keyFor(body) } });
+    const first = await send();
+    const retried = await send();
+    expect(retried.id).toBe(first.id);
+    expect(first).toMatchObject({ importedCount: 2, skippedCount: 0, duplicateCount: 1, failedCount: 0 });
+
+    const listed = pageFromJson(
+      await apiFetch<TransactionPageJson>(`/api/v1/transactions${transactionListQuery({ month: `${year}-03` }, null)}`),
+    );
+    expect(listed.totals).toEqual({ count: 2, income: 50000n, expense: 4050n });
+
+    const again = previewFromJson(await apiFetch<ImportPreviewJson>("/api/v1/imports/preview", { method: "POST", body: file }));
+    expect(again.counts).toMatchObject({ new: 0, duplicates: 3 });
+    expect(again.previouslyImported).not.toBeNull();
   });
 });

@@ -52,9 +52,11 @@ export function History() {
             title={accounts?.length === 0 ? "Add account" : "Add transaction"}
             onPress={() => router.push(accounts?.length === 0 ? "/add-account" : "/add-transaction")}
           />
+          <Button title="Import a file" variant="secondary" onPress={() => router.push("/import")} />
         </EmptyState>
       ) : (
         <>
+          <Button title="Import a file" variant="secondary" onPress={() => router.push("/import")} />
           <ChoiceGroup
             label="Category"
             options={categoryOptions}
