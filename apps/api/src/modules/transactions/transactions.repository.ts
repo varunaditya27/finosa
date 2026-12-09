@@ -5,7 +5,13 @@ import {
   type TransactionKind,
   type TransactionStatus,
 } from "../../infrastructure/database/generated/client.ts";
-import { transactionRecorded } from "./transactions.events.ts";
+import {
+  CATEGORY_CHANGED,
+  TRANSACTION_RECORDED,
+  TRANSACTION_VOIDED,
+  transactionEvent,
+  type TransactionEventType,
+} from "./transactions.events.ts";
 
 export interface Transaction {
   id: string;
@@ -94,6 +100,14 @@ const toTransaction = (row: Row): Transaction => ({
 });
 
 const UNIQUE_VIOLATION = "P2002";
+// Always called with the client of the database transaction that changes the ledger: both are saved or neither is.
+const addEvent = (tx: Prisma.TransactionClient, eventType: TransactionEventType, userId: string, transaction: Pick<Transaction, "id" | "accountId">) => {
+  const event = transactionEvent(eventType, userId, transaction);
+  return tx.outboxEvent.create({
+    data: { id: event.eventId, eventType: event.eventType, aggregateId: event.aggregateId, payload: event },
+  });
+};
+
 const isKeyTaken = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === UNIQUE_VIOLATION;
 const toDate = (date: string | undefined) => (date ? new Date(date) : undefined);
 
@@ -117,11 +131,7 @@ export function createTransactionRepository(db: PrismaClient): TransactionReposi
             data: { ...input, userId, idempotencyKey, effectiveDate: new Date(input.effectiveDate) },
           });
           const created = toTransaction(row);
-          const event = transactionRecorded(userId, created);
-          // Same database transaction as the row above: both are saved or neither is.
-          await tx.outboxEvent.create({
-            data: { id: event.eventId, eventType: event.eventType, aggregateId: created.id, payload: event },
-          });
+          await addEvent(tx, TRANSACTION_RECORDED, userId, created);
           return created;
         });
       } catch (err) {
@@ -141,11 +151,11 @@ export function createTransactionRepository(db: PrismaClient): TransactionReposi
       try {
         return await db.$transaction(async (tx) => {
           // Only one concurrent caller can flip posted to voided: the others wait on the row, then match nothing.
-          const voided = await tx.transaction.updateMany({
+          const [voided] = await tx.transaction.updateManyAndReturn({
             where: { id: originalId, userId, status: "posted" },
             data: { status: "voided" },
           });
-          if (voided.count === 0) return "not-posted" as const;
+          if (!voided) return "not-posted" as const;
           const row = await tx.transaction.create({
             data: {
               ...input,
@@ -155,7 +165,10 @@ export function createTransactionRepository(db: PrismaClient): TransactionReposi
               effectiveDate: new Date(input.effectiveDate),
             },
           });
-          return toTransaction(row);
+          const replacement = toTransaction(row);
+          await addEvent(tx, TRANSACTION_VOIDED, userId, voided);
+          await addEvent(tx, TRANSACTION_RECORDED, userId, replacement);
+          return replacement;
         });
       } catch (err) {
         // Throwing inside the callback rolled the void back too.
@@ -209,9 +222,13 @@ export function createTransactionRepository(db: PrismaClient): TransactionReposi
       };
     },
     async updateCategory(userId, id, categoryId) {
-      const { count } = await db.transaction.updateMany({ where: { id, userId, status: "posted" }, data: { categoryId } });
-      if (count === 0) return null;
-      return toTransaction(await db.transaction.findFirstOrThrow({ where: { id, userId } }));
+      // An event is written even when the category did not change: a missing event leaves stale totals, an extra one only costs a rebuild.
+      return db.$transaction(async (tx) => {
+        const [updated] = await tx.transaction.updateManyAndReturn({ where: { id, userId, status: "posted" }, data: { categoryId } });
+        if (!updated) return null;
+        await addEvent(tx, CATEGORY_CHANGED, userId, updated);
+        return toTransaction(updated);
+      });
     },
     async findCategory(userId, id) {
       return db.category.findFirst({ where: { id, userId }, select: { id: true, kind: true } });

@@ -1,22 +1,26 @@
 import { z } from "zod";
 import type { PrismaClient } from "../../infrastructure/database/generated/client.ts";
 import { PermanentFailure, type OutboxHandler } from "../../infrastructure/messaging/outbox.worker.ts";
+import { CATEGORY_CHANGED, TRANSACTION_RECORDED, TRANSACTION_VOIDED } from "../transactions/transactions.events.ts";
 
 export const MONTHLY_TOTALS_CONSUMER = "monthly-totals";
 
 // Extra fields are allowed so a newer producer does not break this consumer (doc 05, versioning).
-const recordedEvent = z.object({
+const transactionEvent = z.object({
   schemaVersion: z.literal(1),
   payload: z.object({ transactionId: z.uuid(), userId: z.uuid() }),
 });
 
 /**
+ * Handles every event that points at a transaction, whatever happened to it (recorded, voided, category changed):
+ * the answer is the same, rebuild the months the transaction sits in from the ledger.
+ *
  * Rebuilds one user, account and month of monthly_totals from the ledger. Rebuilding instead of adding means a repeat
  * or out-of-order event cannot drift the numbers. Counts posted income and expense, like the live summary.
  */
 export function createMonthlyTotalsProjector(db: PrismaClient): OutboxHandler {
   return async (event) => {
-    const parsed = recordedEvent.safeParse(event.payload);
+    const parsed = transactionEvent.safeParse(event.payload);
     if (!parsed.success) throw new PermanentFailure("malformed event");
     const { transactionId, userId } = parsed.data.payload;
 
@@ -48,4 +52,10 @@ export function createMonthlyTotalsProjector(db: PrismaClient): OutboxHandler {
         GROUP BY user_id, account_id, category_id, kind`;
     });
   };
+}
+
+/** The event types the worker routes to the projector. A type missing here is quarantined as "no_handler". */
+export function monthlyTotalsHandlers(db: PrismaClient): Record<string, OutboxHandler> {
+  const handler = createMonthlyTotalsProjector(db);
+  return { [TRANSACTION_RECORDED]: handler, [TRANSACTION_VOIDED]: handler, [CATEGORY_CHANGED]: handler };
 }

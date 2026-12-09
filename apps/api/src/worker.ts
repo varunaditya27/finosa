@@ -3,8 +3,7 @@ import { loadConfig } from "./infrastructure/config/config.ts";
 import { createPrismaClient } from "./infrastructure/database/client.ts";
 import { createOutboxRepository } from "./infrastructure/messaging/outbox.repository.ts";
 import { createOutboxWorker } from "./infrastructure/messaging/outbox.worker.ts";
-import { TRANSACTION_RECORDED } from "./modules/transactions/transactions.events.ts";
-import { createMonthlyTotalsProjector } from "./modules/summaries/monthly-totals.projector.ts";
+import { monthlyTotalsHandlers } from "./modules/summaries/monthly-totals.projector.ts";
 
 const SHUTDOWN_DEADLINE_MS = 10_000;
 
@@ -14,7 +13,7 @@ const db = createPrismaClient(config.DATABASE_URL);
 const worker = createOutboxWorker({
   outbox: createOutboxRepository(db),
   logger,
-  handlers: { [TRANSACTION_RECORDED]: createMonthlyTotalsProjector(db) },
+  handlers: monthlyTotalsHandlers(db),
 });
 
 const stopping = new AbortController();
