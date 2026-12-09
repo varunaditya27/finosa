@@ -173,7 +173,7 @@ Current recommendation: neither on day one. Use a PostgreSQL outbox and worker f
 
 `transactions.service.ts` publishes `transaction.recorded.v1` after `record()` saves a new row. A replay of the same idempotency key, a failed validation and a failed save publish nothing. Corrections, transfers and imports publish nothing yet.
 
-`infrastructure/events/event-bus.ts` wraps Node's `EventEmitter`. Listeners run synchronously in the caller's request, in registration order. A listener that throws would otherwise fail a request whose money is already saved, and an async listener that rejects would be an unhandled rejection. The bus catches the first and sets `captureRejections` for the second, and logs both without event data. One subscriber, `transactions.audit.ts`, counts recorded transactions per user, skips an event id it has already seen and logs ids only.
+`infrastructure/events/event-bus.ts` wraps Node's `EventEmitter`. Listeners run in the caller's request, in registration order, and `emit()` stops at the first one that throws. An unguarded listener could therefore fail a request whose money is already saved, and could stop later listeners from running. An async listener that rejects would be an unhandled rejection. The bus guards each listener on its own, so a sync throw or an async rejection is logged (error and event type only) and the others still run. One subscriber, `transactions.audit.ts`, counts recorded transactions per user, skips an event id it has already seen and logs ids only.
 
 **Which crashes lose an in-memory event.** The save commits first, then the event is published, so there is a gap between the two:
 

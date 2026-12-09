@@ -82,6 +82,16 @@ describe("transaction.recorded.v1", () => {
     expect(logged.lines.some((l) => l.msg === "an event listener failed")).toBe(true);
   });
 
+  it("still runs the listeners after one that throws", async () => {
+    events.subscribe(TRANSACTION_RECORDED, () => {
+      throw new Error("listener broke");
+    });
+    const later: string[] = [];
+    events.subscribe(TRANSACTION_RECORDED, (e: TransactionRecordedV1) => void later.push(e.eventId));
+    await service().record(DEV_USER_ID, "k1", input());
+    expect(later).toHaveLength(1);
+  });
+
   it("does not fail the request or the process when an async listener rejects", async () => {
     events.subscribe(TRANSACTION_RECORDED, async () => {
       throw new Error("async listener broke");

@@ -8,20 +8,20 @@ export interface EventBus {
 
 // In-process only: an event is lost if the process dies before listeners run. M6 replaces this with the outbox.
 export function createEventBus(logger: Logger): EventBus {
-  const emitter = new EventEmitter({ captureRejections: true });
-  // captureRejections sends a rejected async listener here; without a handler Node would throw and exit.
-  emitter.on("error", (error) => logger.error({ err: error }, "an event listener failed"));
+  const emitter = new EventEmitter();
+  const failed = (err: unknown, eventType: string) => logger.error({ err, eventType }, "an event listener failed");
 
   return {
-    publish(eventType, event) {
-      try {
-        emitter.emit(eventType, event);
-      } catch (error) {
-        logger.error({ err: error, eventType }, "an event listener failed");
-      }
-    },
+    publish: (eventType, event) => void emitter.emit(eventType, event),
     subscribe(eventType, listener) {
-      emitter.on(eventType, listener as (event: unknown) => void);
+      // Each listener is guarded on its own: emit() stops at the first throw, which would starve later listeners.
+      emitter.on(eventType, (event: unknown) => {
+        try {
+          void Promise.resolve(listener(event as never)).catch((err) => failed(err, eventType));
+        } catch (err) {
+          failed(err, eventType);
+        }
+      });
     },
   };
 }
