@@ -3,6 +3,7 @@
 // Numbers depend on the machine and on the database being local, so compare runs on the same machine only.
 import { pino } from "pino";
 import { createPrismaClient } from "../../src/infrastructure/database/client.ts";
+import { createOutboxListener } from "../../src/infrastructure/messaging/outbox.listener.ts";
 import { createOutboxRepository } from "../../src/infrastructure/messaging/outbox.repository.ts";
 import { createOutboxWorker, type OutboxConfig } from "../../src/infrastructure/messaging/outbox.worker.ts";
 
@@ -110,15 +111,19 @@ async function slowerThanLease() {
   return { scenario: "handler 2.5 s, lease 1 s", "times one event was handled": handledCount };
 }
 
-// From the moment an event is saved to the moment a handler starts, with the default 1 second poll.
-async function endToEndDelay() {
+// From the moment an event is saved to the moment a handler starts, with the default 1 second poll, with and without the listener.
+async function endToEndDelay(withListener: boolean) {
   await reset();
   const savedAt = new Map<string, number>();
   const delays: number[] = [];
+  const listener = withListener ? createOutboxListener({ connectionString: url!, logger }) : undefined;
+  listener?.start();
+  await listener?.ready();
   const worker = createOutboxWorker({
     outbox,
     logger,
     handlers: { [EVENT_TYPE]: async (event) => void delays.push(Date.now() - savedAt.get(event.id)!) },
+    idleWait: listener?.wait,
   });
   const stop = new AbortController();
   const running = worker.run(stop.signal);
@@ -131,7 +136,8 @@ async function endToEndDelay() {
   while (delays.length < 25) await sleep(50);
   stop.abort();
   await running;
-  return { scenario: "delay with a 1 s poll, 25 events", "p50 ms": percentile(delays, 0.5), "p95 ms": percentile(delays, 0.95), "max ms": Math.max(...delays) };
+  await listener?.stop();
+  return { scenario: `delay with a 1 s poll${withListener ? " and the listener" : ""}, 25 events`, "p50 ms": percentile(delays, 0.5), "p95 ms": percentile(delays, 0.95), "max ms": Math.max(...delays) };
 }
 
 // A million old rows deleted while claims keep running: does pruning block the worker?
@@ -197,7 +203,7 @@ try {
     await drain("slow handlers, batch 10, lease 1 s", 2, 40, { handlerMs: 300, config: { leaseSeconds: 1, batchSize: 10 } }),
   ]);
   console.table([await slowerThanLease()]);
-  console.table([await endToEndDelay()]);
+  console.table([await endToEndDelay(false), await endToEndDelay(true)]);
   console.table([await pruneAtVolume()]);
 } finally {
   await reset();

@@ -24,6 +24,8 @@ export interface Backlog {
   quarantined: number;
   /** Age in seconds of the oldest event that is pending or processing, or null when there is none. */
   oldestUnfinishedSeconds: number | null;
+  /** How full PostgreSQL's notification queue is, from 0 to 1. A full queue makes commits that send a signal fail. */
+  notificationQueueUsage: number;
 }
 
 export function createOutboxRepository(db: PrismaClient) {
@@ -88,12 +90,14 @@ export function createOutboxRepository(db: PrismaClient) {
                count(*) FILTER (WHERE status = 'quarantined') AS quarantined,
                extract(epoch FROM now() - min(occurred_at) FILTER (WHERE status IN ('pending', 'processing')))::float8 AS oldest
         FROM outbox_events WHERE status IN ('pending', 'processing', 'quarantined')`;
+      const [queue] = await db.$queryRaw<{ usage: number }[]>`SELECT pg_notification_queue_usage()::float8 AS usage`;
       return {
         pending: Number(row!.pending),
         retrying: Number(row!.retrying),
         processing: Number(row!.processing),
         quarantined: Number(row!.quarantined),
         oldestUnfinishedSeconds: row!.oldest,
+        notificationQueueUsage: queue!.usage,
       };
     },
 

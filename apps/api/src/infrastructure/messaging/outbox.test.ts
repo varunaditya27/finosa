@@ -313,7 +313,7 @@ describe("the backlog", () => {
 
   it("has no age and no counts when everything is delivered", async () => {
     await add("delivered", 60);
-    expect(await outbox.backlog()).toEqual({ pending: 0, retrying: 0, processing: 0, quarantined: 0, oldestUnfinishedSeconds: null });
+    expect(await outbox.backlog()).toEqual({ pending: 0, retrying: 0, processing: 0, quarantined: 0, oldestUnfinishedSeconds: null, notificationQueueUsage: 0 });
   });
 
   it("is logged by the worker loop, as a warning when something is quarantined", async () => {
@@ -327,6 +327,39 @@ describe("the backlog", () => {
     stop.abort();
     await running;
     expect(logged.lines.find((l) => l.msg === "outbox backlog")).toMatchObject({ level: 40, quarantined: 1 });
+  });
+});
+
+describe("the notification queue watch", () => {
+  const empty = { pending: 0, retrying: 0, processing: 0, quarantined: 0, oldestUnfinishedSeconds: null };
+  const runLoopWith = async (notificationQueueUsage: number) => {
+    const logged = createTestLogger();
+    const worker = createOutboxWorker({
+      outbox: { ...outbox, backlog: async () => ({ ...empty, notificationQueueUsage }) },
+      handlers: {},
+      logger: logged.logger,
+      config: { pollIntervalMs: 10, backlogIntervalMs: 0 },
+    });
+    const stop = new AbortController();
+    const running = worker.run(stop.signal);
+    await vi.waitFor(() => expect(logged.lines.some((l) => l.msg === "outbox backlog")).toBe(true), { timeout: 3000 });
+    stop.abort();
+    await running;
+    return logged.lines.find((l) => l.msg === "outbox backlog")!;
+  };
+
+  it("is read from the database as a fraction between 0 and 1", async () => {
+    const { notificationQueueUsage } = await outbox.backlog();
+    expect(notificationQueueUsage).toBeGreaterThanOrEqual(0);
+    expect(notificationQueueUsage).toBeLessThanOrEqual(1);
+  });
+
+  it("is logged as a warning once the queue is more than half full", async () => {
+    expect(await runLoopWith(0.6)).toMatchObject({ level: 40, notificationQueueUsage: 0.6 });
+  });
+
+  it("is logged as plain information while the queue is mostly empty", async () => {
+    expect(await runLoopWith(0.1)).toMatchObject({ level: 30, notificationQueueUsage: 0.1 });
   });
 });
 

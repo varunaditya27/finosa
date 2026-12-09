@@ -55,8 +55,11 @@ export function createOutboxWorker(deps: {
   logger: Logger;
   config?: Partial<OutboxConfig>;
   random?: () => number;
+  /** What the loop does while idle. By default it just sleeps for the poll interval; a listener can cut it short. */
+  idleWait?: (ms: number, abort: AbortSignal) => Promise<void>;
 }) {
   const { outbox, handlers, logger, random = Math.random } = deps;
+  const idleWait = deps.idleWait ?? ((ms, abort) => sleep(ms, undefined, { signal: abort }).catch(() => {}));
   const config = { ...DEFAULT_OUTBOX_CONFIG, ...deps.config };
 
   async function process(event: { id: string; eventType: string; payload: unknown; attempts: number }): Promise<void> {
@@ -101,7 +104,11 @@ export function createOutboxWorker(deps: {
         if (Date.now() - lastBacklog >= config.backlogIntervalMs) {
           lastBacklog = Date.now();
           await outbox.backlog().then(
-            (backlog) => logger[backlog.quarantined > 0 ? "warn" : "info"](backlog, "outbox backlog"),
+            (backlog) => {
+              // Past half full is where PostgreSQL itself starts warning; a full queue would fail commits that send a signal.
+              const level = backlog.quarantined > 0 || backlog.notificationQueueUsage > 0.5 ? "warn" : "info";
+              logger[level](backlog, "outbox backlog");
+            },
             (err) => logger.error({ err }, "reading the backlog failed"),
           );
         }
@@ -120,7 +127,7 @@ export function createOutboxWorker(deps: {
           logger.error({ err }, "the outbox loop failed, trying again");
         }
         // A full batch means more is probably waiting, so only sleep when idle or after an error.
-        if (claimed === 0) await sleep(config.pollIntervalMs, undefined, { signal }).catch(() => {});
+        if (claimed === 0) await idleWait(config.pollIntervalMs, signal);
       }
     },
   };
