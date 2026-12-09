@@ -85,7 +85,7 @@ This is a conceptual diagram. A transfer is modeled as exactly two linked transa
 - Counts: rows in the file, imported, skipped (new rows the user left out), duplicates (flagged rows left out), failed (rows with errors). Every row is counted once, so the four outcome counts add up to the row count.
 - A batch is written together with its transactions or not at all, so it has no state column.
 
-When event-driven delivery begins, add `outbox_events` and per-consumer `processed_events` tables (see [Event-Driven Design](05-event-driven-design.md)).
+Event delivery adds three tables (see [Event-Driven Design](05-event-driven-design.md) and [ADR 0005](adr/0005-transactional-outbox.md)): `outbox_events` (the events waiting to be delivered), `processed_events` (which events each consumer has handled) and `monthly_totals` (monthly income and expense per account and category, rebuilt from the ledger and never the source of truth).
 
 ## 6. Balances and reports
 

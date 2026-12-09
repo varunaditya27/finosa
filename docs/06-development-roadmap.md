@@ -76,7 +76,7 @@ Then add event-based reactions, first in process for learning, then durable. Int
 
 **Exit:** importing the same file twice never silently doubles totals; legitimate look-alike expenses can be kept on purpose.
 
-### M5. EDA fundamentals (built)
+### M5. EDA fundamentals (built, merged)
 
 **Deliverables**
 - Event contract for `transaction.recorded.v1` and a local subscriber.
@@ -87,7 +87,7 @@ Then add event-based reactions, first in process for learning, then durable. Int
 
 **Exit:** can explain exactly which crashes lose an in-memory event, and why that is not enough for financial workflows.
 
-### M6. Durable EDA and worker
+### M6. Durable EDA and worker (in progress)
 
 **Deliverables**
 - Transactional outbox written atomically with domain facts.

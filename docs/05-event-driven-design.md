@@ -187,6 +187,8 @@ The middle row is the dual-write failure. It is why an in-memory event cannot ca
 
 ## 15. Built in M6 (in progress)
 
+The decision is recorded in [ADR 0005](adr/0005-transactional-outbox.md). This section holds what was built and measured.
+
 **Writing the event.** `create` in `transactions.repository.ts` saves the transaction and its outbox row in one database transaction. A failed outbox insert rolls the transaction back, and a replay or a lost idempotency race writes no second row. The envelope's `eventId` is the outbox row's id. Corrections, transfers and imports write no event yet.
 
 **Claiming.** `infrastructure/messaging/outbox.repository.ts` claims rows with one statement: `UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP LOCKED)`. It takes pending rows that are due, and processing rows whose lease has run out, which belong to a dead worker. Skipped rows are the ones another worker holds. The claim adds one to `attempts`, so an event that keeps killing its worker runs out of attempts instead of looping forever.

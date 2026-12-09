@@ -1,0 +1,41 @@
+<div align="center">
+
+# 0005. Transactional outbox and database-backed worker
+
+Status: accepted
+
+</div>
+
+## Context
+
+Recording a transaction and announcing it are two writes to two places. If the process dies between them, the transaction exists and the announcement is gone, and nothing records that it was owed. M5 showed this with an in-memory bus. Reactions such as monthly totals, and later suggestions and alerts, must not depend on a message that can vanish.
+
+## Decision
+
+- Saving a new transaction also inserts a row in `outbox_events`, in the same database transaction. Both are saved or neither is. The event's id is the outbox row's id. The event carries ids only, never amounts or descriptions.
+- A separate worker process (`npm run worker`) delivers the rows. It polls every second. One statement claims a batch: `UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP LOCKED)`, which marks the rows as processing with a 30 second lease and counts an attempt. A row whose lease has run out belongs to a dead worker and can be claimed again.
+- A failed handler puts the row back with a later retry time: a wait that doubles from 1 second up to 60 seconds, with a random part so many retries do not fire together. After 5 attempts, for an event type nobody handles, or when the handler throws `PermanentFailure`, the row is quarantined. Only the error's class name is stored and logged.
+- Delivery is at least once. A consumer writes a row in `processed_events` (unique per consumer and event id) in the same database transaction as its work, and rebuilds derived data from the ledger instead of adding to it. A repeat, or events arriving out of order, then leaves the same state.
+- The worker stops starting events from a batch once 80% of the lease is used and hands the rest back without charging an attempt.
+- Delivered events and inbox rows are deleted after 7 days. Quarantined, pending and processing events are never deleted.
+- No external broker for now. ADR 0006 will compare RabbitMQ and Kafka at M8. `LISTEN/NOTIFY` may later wake the worker sooner, with the table staying the source of truth and a slow poll as the safety net.
+
+The numbers (poll interval, lease, attempts, backoff, batch size, retention) are placeholders chosen for learning and are set in one place, `DEFAULT_OUTBOX_CONFIG`.
+
+## Alternatives considered
+
+- **Publish from memory after the commit (M5).** Simple, but a crash between commit and publish loses the event.
+- **Publish to a broker inside the request.** The same two-write problem, and a broker outage would fail user requests.
+- **`LISTEN/NOTIFY` alone.** The signal is not stored. PostgreSQL documents that a full notification queue makes the sender's commit fail ([NOTIFY](https://www.postgresql.org/docs/current/sql-notify.html)), which must never happen to a money write.
+- **A broker now.** More to run and watch, with no need yet. M8 revisits it.
+
+## Consequences
+
+- Recording keeps working while the worker is down. Events wait in the table, and the backlog (counts and age of the oldest event) is logged every minute.
+- Duplicates can happen: when a worker dies after its consumer committed but before the row was marked delivered, and when one handler runs longer than the lease. Every consumer must tolerate them.
+- Two writers share `monthly_totals`, kept apart by two locks: a per-month advisory lock for handlers (an application-defined lock that PostgreSQL releases when the transaction ends, [Explicit Locking](https://www.postgresql.org/docs/current/explicit-locking.html)), and a table lock for the full rebuild.
+- Rebuilding a month per event is simple and correct, but one busy account-month serialises the workers on its lock. Measured on one laptop: 398 events per second with 6 workers when all transactions shared one account and two months, and at least 562 when spread over 24 accounts (the recorder's limit). The import milestone will publish one event per import batch, so a large import rebuilds each month once.
+- Corrections, transfers and imports publish no event yet, so `monthly_totals` goes stale for them until their milestones. `npm run reconcile` shows the difference and `--rebuild` repairs it.
+- The worker is a second entry file in `apps/api`, sharing the database code. Splitting it into its own package later is a move, not a rewrite.
+- The timings were measured against a local database. Network latency to a hosted database is untested.
+- Detail, measurements and drills are in [Event-Driven Design](../05-event-driven-design.md).

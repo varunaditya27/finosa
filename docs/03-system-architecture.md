@@ -62,7 +62,7 @@ For `POST /transactions`:
 3. The application service checks account ownership and runs the domain operation.
 4. The persistence layer writes all required records in one database transaction.
 5. After commit, the API returns the stable transaction ID.
-6. Later: the same database transaction also writes an outbox record, which a worker delivers asynchronously.
+6. The same database transaction also writes an outbox record, which a separate worker delivers asynchronously (see [ADR 0005](adr/0005-transactional-outbox.md)).
 
 <p align="center">
   <img src="diagrams/record-transaction-sequence.svg" alt="Sequence of recording a transaction: mobile, API, domain logic, PostgreSQL, and a later background worker." width="100%">
@@ -82,7 +82,7 @@ Avoid turning an in-process method call into a broker message, or delaying a req
 - At MVP scale, prefer synchronous reads from authoritative tables.
 - Derived projections updated asynchronously are eventually consistent: they may lag the latest write.
 - Provide reconciliation and rebuild tools before relying on any projection.
-- Once the outbox exists, the transaction write and the outbox insert are atomic.
+- The transaction write and the outbox insert are atomic.
 
 ## 7. Authentication and security
 
@@ -135,7 +135,6 @@ Choose between tokens and server sessions in the login milestone, before any pub
 
 ## 11. ADRs
 
-Written in [adr](adr/): 0001 modular monolith, 0002 HTTP layer, 0003 money representation, 0004 error format and request ids. Still to write when decided:
+Written in [adr](adr/): 0001 modular monolith, 0002 HTTP layer, 0003 money representation, 0004 error format and request ids, 0005 transactional outbox. Still to write when decided:
 
-- `0005-transactional-outbox.md`
 - `0006-event-transport.md`
