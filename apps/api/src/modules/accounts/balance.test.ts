@@ -119,6 +119,118 @@ describe("GET /accounts/:id/balance", () => {
   });
 });
 
+function addTransfer(from: string, to: string, amountMinor: bigint, date: string) {
+  const base = { userId: DEV_USER_ID, amountMinor, effectiveDate: new Date(date) };
+  return db.transfer.create({
+    data: {
+      ...base,
+      fromAccountId: from,
+      toAccountId: to,
+      idempotencyKey: `t-${Math.random()}`,
+      legs: {
+        create: [
+          { ...base, accountId: from, kind: "transfer_out" },
+          { ...base, accountId: to, kind: "transfer_in" },
+        ],
+      },
+    },
+  });
+}
+
+describe("balances with transfers", () => {
+  const balanceOf = async (id: string) => ((await (await getBalance(id)).json()) as { balanceMinor: string }).balanceMinor;
+
+  it("lowers the sending account and raises the receiving one by the same amount", async () => {
+    const from = await makeAccount();
+    const to = await makeAccount();
+    await addTransfer(from.id, to.id, 250_000n, "2026-03-15");
+
+    expect(await balanceOf(from.id)).toBe("750000");
+    expect(await balanceOf(to.id)).toBe("1250000");
+  });
+
+  it("leaves the total across both accounts unchanged, next to ordinary transactions", async () => {
+    const from = await makeAccount();
+    const to = await makeAccount();
+    await addTransaction(from.id, "income", 100_000n, "2026-03-12");
+    await addTransfer(from.id, to.id, 40_000n, "2026-03-15");
+    await addTransfer(to.id, from.id, 5_000n, "2026-03-16");
+
+    expect(await balanceOf(from.id)).toBe("1065000");
+    expect(await balanceOf(to.id)).toBe("1035000");
+    expect(BigInt(await balanceOf(from.id)) + BigInt(await balanceOf(to.id))).toBe(2_100_000n);
+  });
+
+  it("counts a transfer in the as-of balance only from its day", async () => {
+    const from = await makeAccount();
+    const to = await makeAccount();
+    await addTransfer(from.id, to.id, 250_000n, "2026-03-15");
+    const on = async (id: string, date: string) =>
+      ((await (await fetch(`${server.baseUrl}/api/v1/accounts/${id}/balance?asOf=${date}`)).json()) as { balanceMinor: string }).balanceMinor;
+
+    expect(await on(from.id, "2026-03-14")).toBe("1000000");
+    expect(await on(from.id, "2026-03-15")).toBe("750000");
+    expect(await on(to.id, "2026-03-15")).toBe("1250000");
+  });
+});
+
+describe("GET /accounts/:id/balance?asOf=", () => {
+  const asOf = async (id: string, date: string) => fetch(`${server.baseUrl}/api/v1/accounts/${id}/balance?asOf=${date}`);
+  const balanceAt = async (id: string, date: string) => ((await (await asOf(id, date)).json()) as { balanceMinor: string }).balanceMinor;
+
+  it("counts everything up to and including that day, and nothing after", async () => {
+    const account = await makeAccount();
+    await addTransaction(account.id, "income", 200_000n, "2026-03-15");
+    await addTransaction(account.id, "expense", 125_000n, "2026-03-20");
+    await addTransaction(account.id, "expense", 7_000n, "2026-03-21");
+
+    expect(await balanceAt(account.id, "2026-03-14")).toBe("1000000");
+    expect(await balanceAt(account.id, "2026-03-15")).toBe("1200000");
+    expect(await balanceAt(account.id, "2026-03-20")).toBe("1075000");
+    expect(await balanceAt(account.id, "2026-12-31")).toBe("1068000");
+  });
+
+  it("counts the opening day when asked for that day", async () => {
+    const account = await makeAccount();
+    await addTransaction(account.id, "income", 5_000n, "2026-03-10");
+    expect(await balanceAt(account.id, "2026-03-10")).toBe("1005000");
+  });
+
+  it("ignores voided transactions", async () => {
+    const account = await makeAccount();
+    await addTransaction(account.id, "expense", 300_000n, "2026-03-12", "voided");
+    expect(await balanceAt(account.id, "2026-03-31")).toBe("1000000");
+  });
+
+  it("gives the same answer as the plain balance when the date is far in the future", async () => {
+    const account = await makeAccount();
+    await addTransaction(account.id, "income", 1n, "2026-03-15");
+    const plain = ((await (await getBalance(account.id)).json()) as { balanceMinor: string }).balanceMinor;
+    expect(await balanceAt(account.id, "2999-01-01")).toBe(plain);
+  });
+
+  it("refuses a date before the account opened", async () => {
+    const account = await makeAccount();
+    const res = await asOf(account.id, "2026-03-09");
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { errors: { path: string }[] }).errors.map((e) => e.path)).toEqual(["asOf"]);
+  });
+
+  it.each([["not a date", "yesterday"], ["a date that does not exist", "2026-02-30"], ["an unknown parameter", "2026-03-15&extra=1"]])(
+    "refuses %s",
+    async (_, value) => {
+      const account = await makeAccount();
+      expect((await asOf(account.id, value)).status).toBe(422);
+    },
+  );
+
+  it("answers 404 for another user's account", async () => {
+    const stranger = await db.user.create({ data: {} });
+    const theirs = await makeAccount(stranger.id);
+    expect((await asOf(theirs.id, "2026-03-15")).status).toBe(404);
+  });
+});
+
 describe("balanceMinor on account responses", () => {
   const list = async () => (await (await fetch(`${server.baseUrl}/api/v1/accounts`)).json()) as { id: string; balanceMinor: string }[];
 

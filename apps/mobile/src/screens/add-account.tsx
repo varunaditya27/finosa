@@ -1,4 +1,3 @@
-import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useAccounts, useCreateAccount } from "@/api/accounts";
@@ -13,6 +12,7 @@ import { dateProblem } from "@/domain/ledger";
 import { parseRupees } from "@/domain/money";
 import { ACCOUNT_TYPE_LABEL, type AccountType } from "@/domain/types";
 import { useLedger } from "@/store/ledger-store";
+import { useCloseSheet } from "@/close-sheet";
 import { colors, spacing } from "@/theme";
 
 const TYPE_OPTIONS = (Object.keys(ACCOUNT_TYPE_LABEL) as AccountType[]).map((value) => ({ value, label: ACCOUNT_TYPE_LABEL[value] }));
@@ -23,7 +23,7 @@ type Errors = { name?: string; balance?: string; date?: string; form?: string };
 const FIELD_OF_PATH: Record<string, keyof Errors> = { name: "name", openingBalanceMinor: "balance", openingBalanceDate: "date" };
 
 export function AddAccount() {
-  const router = useRouter();
+  const close = useCloseSheet();
   const { dispatch } = useLedger();
   const { data: accounts = [] } = useAccounts();
   const create = useCreateAccount();
@@ -56,7 +56,7 @@ export function AddAccount() {
       {
         onSuccess: () => {
           dispatch({ type: "notify", message: `Added account "${trimmed}".` });
-          router.back();
+          close();
         },
         // Let the person try again; what they typed stays in the form.
         onError: (error) => {
@@ -72,7 +72,7 @@ export function AddAccount() {
   }
 
   return (
-    <Screen title="Add account" onClose={() => router.back()}>
+    <Screen title="Add account" onClose={() => close()}>
       <View style={styles.form}>
         <TextField label="Account name" value={name} onChangeText={setName} error={errors.name} maxLength={40} autoCapitalize="words" />
         <ChoiceGroup label="Type" options={TYPE_OPTIONS} value={type} onChange={setType} />
@@ -96,7 +96,7 @@ export function AddAccount() {
       ) : null}
       <View style={styles.actions}>
         <Button title="Save account" onPress={save} />
-        <Button title="Cancel" variant="quiet" onPress={() => router.back()} />
+        <Button title="Cancel" variant="quiet" onPress={() => close()} />
       </View>
     </Screen>
   );

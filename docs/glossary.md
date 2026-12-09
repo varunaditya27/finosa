@@ -13,6 +13,9 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 | **Void** | Marking a transaction as cancelled while keeping it on record. It no longer counts in balances or totals. |
 | **Paise** | One hundredth of a rupee. FinOSA stores amounts as whole paise, so ₹125.50 is 12550. |
 | **Transfer** | Money moved between two of your own accounts. It is not income or spending. |
+| **Transfer leg** | One of the two records a transfer is stored as: money out of one account and the same money into the other. They are written together or not at all. |
+| **Import batch** | The record of one CSV import: which file it came from (its checksum), how many rows were imported, left out, flagged as repeats or had errors. |
+| **Reconciliation** | Comparing your own records with the bank's to check that they agree. In FinOSA you enter a statement's closing balance and date, and the app shows the balance it worked out for that day and the difference. See [AccountingTools](https://www.accountingtools.com/articles/bank-reconciliation). |
 | **Idempotency key** | A unique value the client sends with a request. If the same key arrives again, the server returns the first result instead of repeating the work. |
 | **Idempotent** | Safe to repeat: running it again leaves the result unchanged. |
 | **Event** | A record that something already happened, such as "transaction recorded". |

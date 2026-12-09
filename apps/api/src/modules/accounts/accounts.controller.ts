@@ -9,6 +9,8 @@ import { balanceMinorSchema } from "../../shared/money.ts";
 import type { Account } from "./accounts.repository.ts";
 import type { AccountService } from "./accounts.service.ts";
 
+const balanceQuerySchema = z.strictObject({ asOf: z.iso.date().optional() });
+
 // strict: a currency sent by the client is an error, the server always sets INR.
 const createAccountSchema = z.strictObject({
   name: z.string().trim().min(1).max(80),
@@ -48,7 +50,8 @@ export function createAccountController(service: AccountService) {
 
   const balance: RouteHandler = async (req, res, params) => {
     const id = z.uuid().safeParse(params.id);
-    const result = id.success ? await service.balance(getCurrentUser(req), id.data) : null;
+    const { asOf } = parseWith(balanceQuerySchema, Object.fromEntries(new URL(req.url ?? "/", "http://localhost").searchParams));
+    const result = id.success ? await service.balance(getCurrentUser(req), id.data, asOf) : null;
     if (!result) throw new HttpError(404, "Not Found");
     sendJson(res, 200, { ...result, balanceMinor: result.balanceMinor.toString() });
   };

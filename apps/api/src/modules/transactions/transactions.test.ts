@@ -582,3 +582,85 @@ describe("GET /transactions totals and the uncategorized filter", () => {
     expect((await fetch(`${base()}?uncategorized=false`)).status).toBe(422);
   });
 });
+
+describe("PATCH /transactions/:id (category)", () => {
+  function patch(id: string, body: unknown) {
+    return fetch(`${base()}/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+  const errorPaths = async (res: Response) => ((await res.json()) as { errors: { path: string }[] }).errors.map((e) => e.path);
+
+  it("sets a category and returns the transaction, leaving money and date alone", async () => {
+    const tx = await recorded();
+    const res = await patch(tx.id, { categoryId: foodId });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ...tx, categoryId: foodId });
+    expect((await list("?uncategorized=true")).totals.count).toBe(0);
+    expect((await list(`?categoryId=${foodId}`)).totals).toEqual({ count: 1, incomeMinor: "0", expenseMinor: "25000" });
+  });
+
+  it("clears the category with null", async () => {
+    const tx = await recorded({ categoryId: foodId });
+    const res = await patch(tx.id, { categoryId: null });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as TxJson).categoryId).toBeNull();
+    expect((await list("?uncategorized=true")).totals.count).toBe(1);
+  });
+
+  it("answers 200 again when the same category is sent twice", async () => {
+    const tx = await recorded();
+    await patch(tx.id, { categoryId: foodId });
+    const again = await patch(tx.id, { categoryId: foodId });
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as TxJson).categoryId).toBe(foodId);
+  });
+
+  it("refuses a category of the other kind", async () => {
+    const tx = await recorded();
+    const res = await patch(tx.id, { categoryId: salaryId });
+    expect(res.status).toBe(422);
+    expect(await errorPaths(res)).toEqual(["categoryId"]);
+    expect((await db.transaction.findUniqueOrThrow({ where: { id: tx.id } })).categoryId).toBeNull();
+  });
+
+  it("refuses a category that is missing or belongs to someone else, the same way", async () => {
+    const stranger = await db.user.create({ data: {} });
+    const theirs = await db.category.create({ data: { userId: stranger.id, name: "Theirs", kind: "expense" } });
+    const tx = await recorded();
+    const foreign = await patch(tx.id, { categoryId: theirs.id });
+    const missing = await patch(tx.id, { categoryId: "00000000-0000-7000-8000-0000000000aa" });
+    expect(foreign.status).toBe(422);
+    expect(missing.status).toBe(422);
+    const errorsOf = async (res: Response) => ((await res.json()) as { errors: unknown }).errors;
+    expect(await errorsOf(foreign)).toEqual(await errorsOf(missing));
+  });
+
+  it("answers 409 for a voided transaction and leaves it alone", async () => {
+    const tx = await recorded();
+    expect((await correct(tx.id, { amountMinor: "30000" })).status).toBe(201);
+    const res = await patch(tx.id, { categoryId: foodId });
+    expect(res.status).toBe(409);
+    expect((await db.transaction.findUniqueOrThrow({ where: { id: tx.id } })).categoryId).toBeNull();
+  });
+
+  it("answers 404 for a transaction that is missing, malformed or someone else's", async () => {
+    const stranger = await db.user.create({ data: {} });
+    const theirs = await insert("2026-12-01", { userId: stranger.id, accountId: (await newAccount(stranger.id)).id });
+    expect((await patch("00000000-0000-7000-8000-0000000000aa", { categoryId: foodId })).status).toBe(404);
+    expect((await patch("not-an-id", { categoryId: foodId })).status).toBe(404);
+    expect((await patch(theirs.id, { categoryId: foodId })).status).toBe(404);
+  });
+
+  it.each([
+    ["an empty body", {}],
+    ["an unknown field", { categoryId: null, description: "x" }],
+    ["a description only", { description: "x" }],
+    ["a category that is not an id", { categoryId: "food" }],
+  ])("refuses %s", async (_, body) => {
+    const tx = await recorded();
+    expect((await patch(tx.id, body)).status).toBe(422);
+  });
+});

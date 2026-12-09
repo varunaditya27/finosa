@@ -17,6 +17,7 @@ import { dateProblem } from "@/domain/ledger";
 import { formatSigned, parseRupees } from "@/domain/money";
 import type { TxKind } from "@/domain/types";
 import { useLedger } from "@/store/ledger-store";
+import { useCloseSheet } from "@/close-sheet";
 import { colors, spacing } from "@/theme";
 
 const KIND_OPTIONS: { value: TxKind; label: string }[] = [
@@ -31,6 +32,7 @@ const FIELD_OF_PATH: Record<string, keyof Errors> = { amountMinor: "amount", acc
 
 export function AddTransaction() {
   const router = useRouter();
+  const close = useCloseSheet();
   const { dispatch } = useLedger();
   const accountsQuery = useAccounts();
   const categoriesQuery = useCategories();
@@ -50,7 +52,7 @@ export function AddTransaction() {
   if (accounts === undefined || categories === undefined) {
     const failed = accountsQuery.error ?? categoriesQuery.error;
     return (
-      <Screen title="Add transaction" onClose={() => router.back()}>
+      <Screen title="Add transaction" onClose={() => close()}>
         {failed ? (
           <ErrorState
             message={failed.message}
@@ -71,7 +73,7 @@ export function AddTransaction() {
 
   if (accounts.length === 0) {
     return (
-      <Screen title="Add transaction" onClose={() => router.back()}>
+      <Screen title="Add transaction" onClose={() => close()}>
         <EmptyState title="Add an account first" body="A transaction belongs to an account, so FinOSA needs at least one.">
           <Button title="Add account" onPress={() => router.replace("/add-account")} />
         </EmptyState>
@@ -99,7 +101,7 @@ export function AddTransaction() {
       {
         onSuccess: () => {
           dispatch({ type: "notify", message: `Added ${formatSigned(kind, parsed.paise)} to ${account.name}.` });
-          router.back();
+          close();
         },
         // Let the person try again; what they typed stays in the form.
         onError: (error) => {
@@ -115,7 +117,7 @@ export function AddTransaction() {
   };
 
   return (
-    <Screen title="Add transaction" onClose={() => router.back()}>
+    <Screen title="Add transaction" onClose={() => close()}>
       <View style={styles.form}>
         <ChoiceGroup
           label="Type"
@@ -149,7 +151,7 @@ export function AddTransaction() {
       ) : null}
       <View style={styles.actions}>
         <Button title="Save transaction" onPress={save} />
-        <Button title="Cancel" variant="quiet" onPress={() => router.back()} />
+        <Button title="Cancel" variant="quiet" onPress={() => close()} />
       </View>
     </Screen>
   );

@@ -1,5 +1,5 @@
 import type { IncomingMessage } from "node:http";
-import type { z } from "zod";
+import { z } from "zod";
 import { HttpError } from "./http-error.ts";
 
 export const DEFAULT_MAX_BODY_BYTES = 100 * 1024;
@@ -50,4 +50,12 @@ export function invalidField(path: string, message: string): HttpError {
     detail: "The request failed validation.",
     extensions: { errors: [{ path, message }] },
   });
+}
+
+const idempotencyKeySchema = z.string().min(1).max(255);
+
+export function readIdempotencyKey(req: IncomingMessage): string {
+  const key = idempotencyKeySchema.safeParse(req.headers["idempotency-key"]);
+  if (!key.success) throw invalidField("Idempotency-Key", "required, 1 to 255 characters");
+  return key.data;
 }

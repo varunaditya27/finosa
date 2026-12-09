@@ -72,6 +72,11 @@ describe("formatSigned", () => {
     expect(formatSigned("expense", 111111n)).toBe("−₹1,111.11");
   });
 
+  it("shows money entering and leaving an account in a transfer the same way", () => {
+    expect(formatSigned("transfer_in", 500n)).toBe("+₹5.00");
+    expect(formatSigned("transfer_out", 500n)).toBe("−₹5.00");
+  });
+
   it("shows no sign for zero", () => {
     expect(formatSigned("expense", 0n)).toBe("₹0.00");
     expect(formatSigned("income", 0n)).toBe("₹0.00");

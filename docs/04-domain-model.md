@@ -74,16 +74,16 @@ This is a conceptual diagram. A transfer is modeled as exactly two linked transa
 
 **`transfers`**
 - `id`, `user_id`, `from_account_id`, `to_account_id`
-- `amount_minor`, `currency`, `effective_date`
-- A link or constraint strategy for the two transaction legs
+- `amount_minor`, `currency`, `effective_date`, optional `description`, `idempotency_key` (unique per user), `created_at`
+- The two legs are `transactions` rows with the same `transfer_id`: one `transfer_out` in the source account and one `transfer_in` in the destination. The database refuses a transfer to the same account, an amount of zero, a leg without a transfer (and the reverse), a leg with a category, a second leg of the same kind, and deleting a transfer that still has legs. Both legs are written in one database transaction.
 
 **`categories`**
 - `id`, `user_id`, `name`, `kind` (income or expense), optional parent ID later
 
 **`import_batches`**
-- `id`, `user_id`, `account_id`, source type, file checksum, state
-- Counts: parsed, accepted, duplicates, rejected, failed
-- Created and completed timestamps, minimal processing provenance
+- `id`, `user_id`, `account_id`, file checksum, `idempotency_key` (unique per user), `created_at`
+- Counts: rows in the file, imported, skipped (new rows the user left out), duplicates (flagged rows left out), failed (rows with errors). Every row is counted once, so the four outcome counts add up to the row count.
+- A batch is written together with its transactions or not at all, so it has no state column.
 
 When event-driven delivery begins, add `outbox_events` and per-consumer `processed_events` tables (see [Event-Driven Design](05-event-driven-design.md)).
 
@@ -122,7 +122,7 @@ Matching signals, strongest first:
 2. File checksum plus row position in an already committed batch (exact file replay).
 3. Account, amount, date and normalized description. This is a heuristic and can flag legitimate repeat purchases.
 
-Store the method and confidence behind each suggestion. Two identical purchases at the same shop are common, so a heuristic match must never silently discard a valid one.
+The preview shows the method and confidence behind each suggestion; they are not stored after the import. Two identical purchases at the same shop are common, so a heuristic match must never silently discard a valid one.
 
 An uploaded file is deleted as soon as the import finishes. Only its checksum and row counts are kept, to recognize a repeat upload.
 

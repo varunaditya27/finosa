@@ -7,6 +7,7 @@ export function createTransactionRoutes(service: TransactionService): Route[] {
   return [
     { method: "POST", path: "/transactions", handler: controller.record },
     { method: "POST", path: "/transactions/:id/corrections", handler: controller.correct },
+    { method: "PATCH", path: "/transactions/:id", handler: controller.setCategory },
     { method: "GET", path: "/transactions", handler: controller.list },
   ];
 }

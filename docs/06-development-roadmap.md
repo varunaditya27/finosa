@@ -69,8 +69,8 @@ Then add event-based reactions, first in process for learning, then durable. Int
 
 **Deliverables**
 - The FinOSA CSV template (date, description, amount, direction, optional reference; at most 1,000 rows and 1 MB) with preview, validation and user confirmation.
-- Duplicate review, import-batch tracking, safe commit, reconciliation report.
-- Transfers as two atomically linked transactions, added once the basic slice works.
+- Duplicate review, import-batch tracking, safe commit, and reconciliation as a balance check: the balance on a statement date, worked out from the records, compared with the statement's closing balance.
+- Transfers as two atomically linked transactions. Correcting or voiding a transfer, and marking an imported row as a transfer, are deferred.
 
 **Learn:** parsing vs normalization, idempotency keys, transaction boundaries, partial failure.
 

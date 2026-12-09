@@ -7,15 +7,19 @@
  */
 import http from "node:http";
 import { apiFetch } from "./client";
+import { defaultKeptLines } from "@/domain/imports";
 import { createKeyKeeper } from "./idempotency";
 import {
   accountFromJson,
   categoryFromJson,
   pageFromJson,
+  previewFromJson,
   summaryFromJson,
   transactionFromJson,
   type AccountJson,
   type CategoryJson,
+  type ImportBatchJson,
+  type ImportPreviewJson,
   type MonthlySummaryJson,
   type TransactionJson,
   type TransactionPageJson,
@@ -96,5 +100,123 @@ function realFetch(input: string | URL | Request, init: RequestInit = {}): Promi
       { categoryId: food!.id, name: food!.name, total: 12550n },
       { categoryId: null, name: "Uncategorized", total: 4500n },
     ]);
+  });
+
+  it("imports a file once, even when the commit is repeated, and flags the same file the second time", async () => {
+    const year = 2500 + Math.floor(Math.random() * 500);
+    const account = accountFromJson(
+      await apiFetch<AccountJson>("/api/v1/accounts", {
+        method: "POST",
+        body: { name: `E2E import ${Date.now()}`, type: "bank", openingBalanceMinor: "0", openingBalanceDate: "2000-01-01" },
+      }),
+    );
+    const csv = `date,description,amount,direction\n${year}-03-04,Tea,40.50,expense\n${year}-03-05,Salary,500,income\n${year}-03-04,Tea,40.50,expense`;
+    const file = { accountId: account.id, csv };
+
+    const preview = previewFromJson(await apiFetch<ImportPreviewJson>("/api/v1/imports/preview", { method: "POST", body: file }));
+    expect(preview.rows.map((r) => r.status)).toEqual(["new", "new", "duplicate"]);
+    expect(defaultKeptLines(preview.rows)).toEqual([2, 3]);
+
+    const keeper = createKeyKeeper(() => `e2e-import-${Date.now()}-${Math.random()}`);
+    const body = { ...file, keepLines: defaultKeptLines(preview.rows) };
+    const send = () =>
+      apiFetch<ImportBatchJson>("/api/v1/imports/commit", { method: "POST", body, headers: { "Idempotency-Key": keeper.keyFor(body) } });
+    const first = await send();
+    const retried = await send();
+    expect(retried.id).toBe(first.id);
+    expect(first).toMatchObject({ importedCount: 2, skippedCount: 0, duplicateCount: 1, failedCount: 0 });
+
+    const listed = pageFromJson(
+      await apiFetch<TransactionPageJson>(`/api/v1/transactions${transactionListQuery({ month: `${year}-03` }, null)}`),
+    );
+    expect(listed.totals).toEqual({ count: 2, income: 50000n, expense: 4050n });
+
+    const again = previewFromJson(await apiFetch<ImportPreviewJson>("/api/v1/imports/preview", { method: "POST", body: file }));
+    expect(again.counts).toMatchObject({ new: 0, duplicates: 3 });
+    expect(again.previouslyImported).not.toBeNull();
+  });
+
+  it("changes a category in place and clears it again", async () => {
+    const month = `${3100 + Math.floor(Math.random() * 400)}-06`;
+    const account = accountFromJson(
+      await apiFetch<AccountJson>("/api/v1/accounts", {
+        method: "POST",
+        body: { name: `E2E category ${Date.now()}`, type: "bank", openingBalanceMinor: "0", openingBalanceDate: "2000-01-01" },
+      }),
+    );
+    const food = (await apiFetch<CategoryJson[]>("/api/v1/categories")).map(categoryFromJson).find((c) => c.kind === "expense");
+    const created = transactionFromJson(
+      await apiFetch<TransactionJson>("/api/v1/transactions", {
+        method: "POST",
+        body: { accountId: account.id, kind: "expense", amountMinor: "4000", effectiveDate: `${month}-10` },
+        headers: { "Idempotency-Key": `e2e-category-${Date.now()}-${Math.random()}` },
+      }),
+    );
+    expect(created.categoryId).toBeNull();
+
+    const set = transactionFromJson(
+      await apiFetch<TransactionJson>(`/api/v1/transactions/${created.id}`, { method: "PATCH", body: { categoryId: food!.id } }),
+    );
+    expect(set).toEqual({ ...created, categoryId: food!.id });
+    const summary = summaryFromJson(await apiFetch<MonthlySummaryJson>(`/api/v1/summaries/monthly?month=${month}`));
+    expect(summary.expenseByCategory).toEqual([{ categoryId: food!.id, name: food!.name, total: 4000n }]);
+
+    const cleared = transactionFromJson(
+      await apiFetch<TransactionJson>(`/api/v1/transactions/${created.id}`, { method: "PATCH", body: { categoryId: null } }),
+    );
+    expect(cleared.categoryId).toBeNull();
+  });
+
+  it("gives the balance on a past day, for checking against a statement", async () => {
+    const year = 3600 + Math.floor(Math.random() * 300);
+    const account = accountFromJson(
+      await apiFetch<AccountJson>("/api/v1/accounts", {
+        method: "POST",
+        body: { name: `E2E asOf ${Date.now()}`, type: "bank", openingBalanceMinor: "100000", openingBalanceDate: `${year}-01-01` },
+      }),
+    );
+    for (const [date, amountMinor] of [[`${year}-02-10`, "5000"], [`${year}-03-10`, "7000"]]) {
+      await apiFetch<TransactionJson>("/api/v1/transactions", {
+        method: "POST",
+        body: { accountId: account.id, kind: "expense", amountMinor, effectiveDate: date },
+        headers: { "Idempotency-Key": `e2e-asof-${Date.now()}-${Math.random()}` },
+      });
+    }
+    const on = async (date: string) =>
+      BigInt((await apiFetch<{ balanceMinor: string }>(`/api/v1/accounts/${account.id}/balance?asOf=${date}`)).balanceMinor);
+    expect(await on(`${year}-01-31`)).toBe(100000n);
+    expect(await on(`${year}-02-10`)).toBe(95000n);
+    expect(await on(`${year}-12-31`)).toBe(88000n);
+    await expect(apiFetch(`/api/v1/accounts/${account.id}/balance?asOf=${year - 1}-12-31`)).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("moves money between two accounts once, and shows it once in the history", async () => {
+    const year = 3900 + Math.floor(Math.random() * 90);
+    const open = (name: string) =>
+      apiFetch<AccountJson>("/api/v1/accounts", {
+        method: "POST",
+        body: { name: `${name} ${Date.now()}`, type: "bank", openingBalanceMinor: "100000", openingBalanceDate: `${year}-01-01` },
+      }).then(accountFromJson);
+    const from = await open("E2E from");
+    const to = await open("E2E to");
+
+    const keeper = createKeyKeeper(() => `e2e-transfer-${Date.now()}-${Math.random()}`);
+    const body = { fromAccountId: from.id, toAccountId: to.id, amountMinor: "25000", effectiveDate: `${year}-04-10` };
+    const send = () =>
+      apiFetch<{ id: string }>("/api/v1/transfers", { method: "POST", body, headers: { "Idempotency-Key": keeper.keyFor(body) } });
+    const first = await send();
+    expect((await send()).id).toBe(first.id);
+
+    const balances = Object.fromEntries((await apiFetch<AccountJson[]>("/api/v1/accounts")).map(accountFromJson).map((a) => [a.id, a.balance]));
+    expect(balances[from.id]).toBe(75000n);
+    expect(balances[to.id]).toBe(125000n);
+
+    const all = pageFromJson(await apiFetch<TransactionPageJson>(`/api/v1/transactions${transactionListQuery({ month: `${year}-04` }, null)}`));
+    expect(all.items).toHaveLength(1);
+    expect(all.items[0]).toMatchObject({ kind: "transfer_out", accountId: from.id, counterpartAccountId: to.id });
+    expect(all.totals).toEqual({ count: 1, income: 0n, expense: 0n });
+
+    const summary = summaryFromJson(await apiFetch<MonthlySummaryJson>(`/api/v1/summaries/monthly?month=${year}-04`));
+    expect(summary).toMatchObject({ income: 0n, expense: 0n });
   });
 });

@@ -9,6 +9,12 @@ import { createAccountService } from "./modules/accounts/accounts.service.ts";
 import { createCategoryRepository } from "./modules/categories/categories.repository.ts";
 import { createCategoryRoutes } from "./modules/categories/categories.routes.ts";
 import { createTransactionRepository } from "./modules/transactions/transactions.repository.ts";
+import { createImportRepository } from "./modules/imports/imports.repository.ts";
+import { createImportRoutes } from "./modules/imports/imports.routes.ts";
+import { createImportService } from "./modules/imports/imports.service.ts";
+import { createTransferRepository } from "./modules/transfers/transfers.repository.ts";
+import { createTransferRoutes } from "./modules/transfers/transfers.routes.ts";
+import { createTransferService } from "./modules/transfers/transfers.service.ts";
 import { createTransactionRoutes } from "./modules/transactions/transactions.routes.ts";
 import { createTransactionService } from "./modules/transactions/transactions.service.ts";
 import { createSummaryRepository } from "./modules/summaries/summaries.repository.ts";
@@ -26,12 +32,16 @@ export function createApp({ logger, db }: { logger: Logger; db: PrismaClient }):
     accounts: accountService,
   });
   const summaryService = createSummaryService({ summaries: createSummaryRepository(db), accounts: accountService });
+  const importService = createImportService({ imports: createImportRepository(db), accounts: accountService });
+  const transferService = createTransferService({ transfers: createTransferRepository(db), accounts: accountService });
   const routes = [
     ...healthRoutes,
     ...underApiPrefix([
       ...createAccountRoutes(accountService),
       ...createTransactionRoutes(transactionService),
       ...createSummaryRoutes(summaryService),
+      ...createImportRoutes(importService),
+      ...createTransferRoutes(transferService),
       ...createCategoryRoutes(createCategoryRepository(db)),
     ]),
   ];

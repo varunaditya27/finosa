@@ -1,4 +1,5 @@
-import type { Account, AccountType, Category, Transaction, TxKind } from "@/domain/types";
+import type { Duplicate, ImportBatch, ImportedRow, ImportPreview, PreviewRow } from "@/domain/imports";
+import type { Account, AccountType, Category, Transaction, TransferKind, TxKind } from "@/domain/types";
 
 export type AccountJson = {
   id: string;
@@ -14,7 +15,7 @@ export type AccountJson = {
 export type TransactionJson = {
   id: string;
   accountId: string;
-  kind: TxKind;
+  kind: TxKind | TransferKind;
   amountMinor: string;
   currency: string;
   status: "posted" | "voided";
@@ -22,6 +23,8 @@ export type TransactionJson = {
   description: string | null;
   categoryId: string | null;
   replacesId: string | null;
+  transferId: string | null;
+  counterpartAccountId: string | null;
   createdAt: string;
 };
 
@@ -47,6 +50,7 @@ export const transactionFromJson = (json: TransactionJson): Transaction => ({
   date: json.effectiveDate,
   description: json.description ?? "",
   categoryId: json.categoryId,
+  counterpartAccountId: json.counterpartAccountId,
 });
 
 export const categoryFromJson = (json: CategoryJson): Category => ({ id: json.id, name: json.name, kind: json.kind });
@@ -88,4 +92,21 @@ export const summaryFromJson = (json: MonthlySummaryJson): MonthlySummary => ({
   income: BigInt(json.incomeMinor),
   expense: BigInt(json.expenseMinor),
   expenseByCategory: json.expenseByCategory.map((c) => ({ categoryId: c.categoryId, name: c.name, total: BigInt(c.amountMinor) })),
+});
+
+type ImportedRowJson = Omit<ImportedRow, "amount"> & { amountMinor: string };
+type PreviewRowJson =
+  | { line: number; status: "new"; row: ImportedRowJson }
+  | { line: number; status: "duplicate"; row: ImportedRowJson; duplicate: Duplicate }
+  | Extract<PreviewRow, { status: "error" }>;
+export type ImportPreviewJson = Omit<ImportPreview, "rows"> & { rows: PreviewRowJson[] };
+export type ImportBatchJson = ImportBatch & { id: string };
+
+export const previewFromJson = (json: ImportPreviewJson): ImportPreview => ({
+  ...json,
+  rows: json.rows.map((row): PreviewRow => {
+    if (!("row" in row)) return row;
+    const { amountMinor, ...rest } = row.row;
+    return { ...row, row: { ...rest, amount: BigInt(amountMinor) } };
+  }),
 });
