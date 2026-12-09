@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Status: design stage" src="https://img.shields.io/badge/status-design%20stage-E3B84E?style=flat-square&labelColor=143C3A">
+  <img alt="Status: early build" src="https://img.shields.io/badge/status-early%20build-E3B84E?style=flat-square&labelColor=143C3A">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-1C827A?style=flat-square&labelColor=143C3A">
 </p>
 
@@ -30,14 +30,14 @@ FinOSA aims to pull that into one picture: what happened, why it matters, what i
 ## Architecture
 
 <p align="center">
-  <img src="docs/diagrams/architecture-overview.png" alt="A React Native mobile app calls a Node.js API over HTTPS, which reads and writes PostgreSQL; a background worker is added later." width="90%">
+  <img src="docs/diagrams/architecture-overview.png" alt="A React Native mobile app calls a Node.js API over HTTPS, which reads and writes PostgreSQL; a separate Node.js worker polls PostgreSQL to deliver events." width="90%">
 </p>
 
-One mobile app, one backend and one database to begin with. Built with TypeScript, Prisma, Zod and npm workspaces. The [System Architecture](docs/03-system-architecture.md) doc has the details and the reasons behind each choice.
+One mobile app, one backend and one database, plus a separate worker process that delivers the events saved in the database. Built with TypeScript, Prisma, Zod and npm workspaces. The [System Architecture](docs/03-system-architecture.md) doc has the details and the reasons behind each choice.
 
 ## Status
 
-Early build: a backend in [apps/api](apps/api) stores accounts, income and expense transactions and transfers between accounts in PostgreSQL, and can import a CSV file with duplicate checks. The mobile app in [apps/mobile](apps/mobile) reads and writes them over the API, imports files, changes categories and checks a balance against a bank statement. Login, direct bank connections and the AI features are not built yet, and nothing here is financial advice. Do not use real financial data with this project.
+Early build: a backend in [apps/api](apps/api) stores accounts, income and expense transactions and transfers between accounts in PostgreSQL, can import a CSV file with duplicate checks, and saves an event with each change that affects monthly totals. A separate worker delivers those events and keeps a monthly-totals table that can be checked against the ledger. The mobile app in [apps/mobile](apps/mobile) reads and writes them over the API, imports files, changes categories and checks a balance against a bank statement. Login, direct bank connections and the AI features are not built yet, and nothing here is financial advice. Do not use real financial data with this project.
 
 ## Documentation
 
@@ -45,7 +45,7 @@ Early build: a backend in [apps/api](apps/api) stores accounts, income and expen
 2. [Product Requirements](docs/02-product-requirements.md): scope, user journeys and testable requirements
 3. [System Architecture](docs/03-system-architecture.md): components, boundaries and technology choices
 4. [Domain Model and Data Design](docs/04-domain-model.md): the meaning of financial terms and the data rules
-5. [Event-Driven Design](docs/05-event-driven-design.md): how events and reliable delivery will be introduced
+5. [Event-Driven Design](docs/05-event-driven-design.md): how events are saved and delivered reliably, with the failure drills and measurements
 6. [Development and Learning Roadmap](docs/06-development-roadmap.md): milestones and what each one teaches
 7. [AI and ML Design](docs/07-ai-ml-design.md): planned AI features, the Python service and how models are swapped and measured
 
@@ -55,7 +55,7 @@ New to a term? See the [glossary](docs/glossary.md). Logos, colors and brand gui
 
 ## Contributing
 
-There is no backend to contribute to yet. Questions and feedback on the design are welcome as GitHub issues. Please never post real financial data, account numbers or statements.
+This is a personal learning project. Questions and feedback on the design are welcome as GitHub issues. Please never post real financial data, account numbers or statements.
 
 ## License
 

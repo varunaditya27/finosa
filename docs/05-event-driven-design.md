@@ -25,48 +25,47 @@ After a transaction is recorded, independent reactions may include:
 Correctness checks, authorization and the core database write stay inside the command's own transaction. Never defer them to an event.
 
 <p align="center">
-  <img src="diagrams/event-flow.svg" alt="Flow from a recorded transaction through the outbox, worker and dispatcher to the consumers." width="100%">
+  <img src="diagrams/event-flow.svg" alt="Flow from a write request through the transactions service to PostgreSQL, where the change and its outbox row are committed together; a separate outbox worker polls the table and passes each event to the monthly-totals consumer, which rebuilds a derived table, and sets aside events that keep failing." width="100%">
 </p>
 
 ## 3. Learning stages
 
-**A. Event contracts.** Define event names and payloads, and test when events should be produced. A TypeScript type alone delivers nothing.
+**A. Event contracts.** Define event names and payloads, and test when events should be produced. A TypeScript type alone delivers nothing. *Built:* `transactions.events.ts` defines three events, and tests check when each one is written.
 
-**B. In-process events.** Use an `EventEmitter` or a local dispatcher to see publish and subscribe mechanics. Its limits: a crash can lose the event, a listener can fail, and nothing is persisted or retried. Never treat an in-memory event as proof that a financial side effect happened. This stage is for learning only.
+**B. In-process events.** Use an `EventEmitter` or a local dispatcher to see publish and subscribe mechanics. Its limits: a crash can lose the event, a listener can fail, and nothing is persisted or retried. Never treat an in-memory event as proof that a financial side effect happened. This stage is for learning only. *Built in M5, removed in M6* (section 14).
 
-**C. Transactional outbox.** Insert the transaction and an outbox record in one PostgreSQL transaction. A separate worker polls unprocessed records and dispatches them after commit. This fixes the dual-write failure where the database commit succeeds but publishing fails. It does not give exactly-once processing.
+**C. Transactional outbox.** Insert the transaction and an outbox record in one PostgreSQL transaction. A separate worker polls unprocessed records and dispatches them after commit. This fixes the dual-write failure where the database commit succeeds but publishing fails. It does not give exactly-once processing. *Built in M6* (section 15).
 
-**D. Consumer reliability.** Store the processed `event_id` per consumer and make changes idempotent. Retry transient failures with backoff, and quarantine events that keep failing (also called dead-lettering). Handle a crash after the consumer did its work but before it acknowledged.
+**D. Consumer reliability.** Store the processed `event_id` per consumer and make changes idempotent. Retry transient failures with backoff, and quarantine events that keep failing (also called dead-lettering). Handle a crash after the consumer did its work but before it acknowledged. *Built in M6.*
 
-**E. Broker.** Compare RabbitMQ and Kafka against actual needs: routing, throughput, replay, ordering, operating effort, cost. Add one only if it solves or teaches something that a database-backed worker cannot.
+**E. Broker.** Compare RabbitMQ and Kafka against actual needs: routing, throughput, replay, ordering, operating effort, cost. Add one only if it solves or teaches something that a database-backed worker cannot. *Not started (M8).*
 
-**F. Observability.** Monitor outbox backlog, age of the oldest pending event, retry rate, poison messages, consumer lag and projection reconciliation. Then practice containerization and Kubernetes under a test workload.
+**F. Observability.** Monitor outbox backlog, age of the oldest pending event, retry rate, poison messages, consumer lag and projection reconciliation. Then practice containerization and Kubernetes under a test workload. *Partly built:* backlog size and age are logged every minute and reconciliation is a command. Containers and Kubernetes come in M9.
 
-## 4. Event catalog (proposed)
+## 4. Event catalog
 
-| Event | Emitted after | Possible consumer | MVP status |
+| Event | Written when | Consumer | Status |
 |---|---|---|---|
-| `transaction.recorded.v1` | A posted transaction is saved | Reports projector | First durable event |
-| `transaction.updated.v1` | An allowed update is committed | Reports projector | When updates need projections |
-| `transaction.voided.v1` | A void (the first half of a correction) is committed | Reports projector | With corrections |
-| `import.completed.v1` | An import batch is committed | Import summary, metrics | Later |
-| `category.changed.v1` | A user reclassifies a transaction | Analytics projector | Later |
+| `transaction.recorded.v1` | A new posted transaction is saved, including the replacement made by a correction | Monthly totals | Built |
+| `transaction.voided.v1` | A correction voids the original | Monthly totals | Built |
+| `category.changed.v1` | A posted transaction's category is set | Monthly totals | Built |
+| `import.completed.v1` | An import batch that kept at least one row is committed | Monthly totals | Built: one event per batch, so a large import rebuilds each month once |
 | `recurring.detected.v1` | A detector confirms a candidate | Notifications | Later |
 | `budget.threshold-crossed.v1` | An evaluator detects a crossing | Alerting | Later |
 
 Name events in the past tense. Each one states a committed business fact, not a wish for work.
 
+Transfers write no event, because monthly totals leave transfers out. The first draft of this catalog had `transaction.updated.v1`. It is not used: the only in-place edit is a category change, which has its own event. A category change also writes an event when the category is set to the value it already had, because a missing event leaves stale totals for good while an extra one costs one rebuild.
+
 ## 5. Envelope and privacy
 
 ```ts
-export type TransactionRecordedV1 = {
-  eventId: string;                    // UUID; globally unique
-  eventType: 'transaction.recorded.v1';
+export type TransactionEventV1 = {
+  eventId: string;                    // UUID; also the id of the outbox row
+  eventType: 'transaction.recorded.v1' | 'transaction.voided.v1' | 'category.changed.v1';
   schemaVersion: 1;
   occurredAt: string;                 // ISO 8601 timestamp
   aggregateId: string;                // transaction ID
-  aggregateVersion: number;           // for ordering/conflict detection
-  correlationId: string;              // trace across a user workflow
   payload: {
     transactionId: string;
     userId: string;
@@ -74,6 +73,8 @@ export type TransactionRecordedV1 = {
   };
 };
 ```
+
+The first draft also had `aggregateVersion` and `correlationId`. They are left out until a consumer needs ordering or tracing across a workflow. Consumers ignore fields they do not know, so both can be added later without breaking them.
 
 Keep payloads minimal. An event points to a record, and consumers fetch more through authorized internal data access. User identifiers are sensitive metadata, so restrict event access and redact identifiers in logs. Do not publish raw bank statement rows, credentials or full descriptions by default.
 
@@ -89,35 +90,35 @@ Version event types explicitly, document which fields are required, and keep old
 
 The target guarantee is durable at-least-once delivery combined with idempotent processing. Exactly-once execution across unrelated systems is not available.
 
-## 7. Outbox schema (conceptual)
+## 7. Outbox schema and worker
 
 ```text
 outbox_events
-  id UUID PRIMARY KEY
+  id UUID PRIMARY KEY            same as the event's eventId
   event_type TEXT
   aggregate_id UUID
-  aggregate_version INTEGER
-  payload JSONB
+  payload JSONB                  the whole event
   occurred_at TIMESTAMPTZ
-  available_at TIMESTAMPTZ
-  attempts INTEGER
-  status TEXT   # pending / processing / delivered / quarantined
-  last_error_code TEXT NULL
+  available_at TIMESTAMPTZ       not claimed before this time; moved later on a retry
+  locked_until TIMESTAMPTZ NULL  the lease
+  attempts INTEGER               counted when a row is claimed
+  status outbox_status           pending / processing / delivered / quarantined
+  last_error_code TEXT NULL      an error's class name, never its message
 ```
 
-Worker algorithm:
+Worker algorithm, as built:
 
-1. Claim available rows safely under concurrency, for example with PostgreSQL `FOR UPDATE SKIP LOCKED` in short transactions, or with a lease.
-2. Deliver to a handler or broker.
-3. Mark delivered only after the downstream acknowledges.
-4. On a transient failure, increment `attempts` and schedule a retry with capped exponential backoff and jitter.
-5. On repeated or permanent failure, quarantine the row and alert. Keep enough metadata to replay it safely.
+1. Claim a batch with one statement that selects due rows `FOR UPDATE SKIP LOCKED`, marks them processing, sets the lease and adds one to `attempts`. A processing row whose lease has run out belongs to a dead worker and is claimed again.
+2. Deliver each event to the handler for its type. No database lock is held while the handler runs.
+3. Mark the row delivered only after the handler succeeds.
+4. On a failure, put the row back with a later `available_at`: a capped exponential wait with random jitter.
+5. After the last allowed attempt, for an event type with no handler, or when a handler throws `PermanentFailure`, quarantine the row. Quarantined rows are kept and logged as a warning in the backlog report.
 
-The lease and retry design must cover worker crashes and avoid rows stuck in `processing`. Do not hold a database lock during unbounded network calls.
+The lease and retry design covers worker crashes, so no row stays in `processing` for good.
 
 ## 8. Consumer idempotency
 
-A consumer may see the same event more than once. Two common approaches:
+A consumer may see the same event more than once. Two common approaches, both used here:
 
 - **Inbox table.** `UNIQUE (consumer_name, event_id)`, with the consumer's result and the processed marker written in the same database transaction.
 - **Idempotent recompute.** Derive the projection from authoritative transaction state using stable identifiers, instead of adding `amount` each time a notification arrives.
@@ -128,20 +129,21 @@ Tests must show that replaying an event N times ends in the same state as proces
 
 Do not assume a global event order. If order matters for an account or transaction, use an explicit aggregate version and make projection updates version-aware. Otherwise derive from authoritative state. Several workers can race.
 
-If transactions can be edited or voided, a running `+amount` projection can go wrong. Prefer a per-transaction projection keyed by transaction ID, or rebuild totals from authoritative records. Replay means clearing and rebuilding derived projections. It never means re-applying the original ledger writes.
+If transactions can be edited or voided, a running `+amount` projection can go wrong. Prefer a per-transaction projection keyed by transaction ID, or rebuild totals from authoritative records. Replay means clearing and rebuilding derived projections. It never means re-applying the original ledger writes. FinOSA rebuilds the affected user, account and month from the ledger for every event, so order does not matter, and `rebuildAll` is the replay.
 
 ## 10. Failure drills
 
-| Experiment | What it proves |
-|---|---|
-| Crash before database commit | No transaction and no outbox row |
-| Crash after database commit | The outbox row survives and is dispatched later |
-| Deliver twice | The consumer's outcome equals a single delivery |
-| Kill the worker mid-processing | Lease and retry recovery works |
-| Broker or consumer unavailable | Transaction capture keeps working and the outbox grows visibly within bounds |
-| Malformed event | Quarantined with safe error metadata, with no endless crash loop |
-| Out-of-order updates | The projection stays correct or detects the missing version |
-| Replay all events | The rebuilt projection matches the authoritative totals |
+| Experiment | What it proves | How it is covered |
+|---|---|---|
+| Crash before database commit | No transaction and no outbox row | Tests: a failed outbox insert leaves no transaction, for recording and for corrections |
+| Crash after database commit | The outbox row survives and is dispatched later | Drill: transactions recorded while the worker was off were all delivered later |
+| Deliver twice | The consumer's outcome equals a single delivery | Tests: five deliveries leave the same table as one; the inbox skips a repeat |
+| Kill the worker mid-processing | Lease and retry recovery works | `npm run drill:workers -- --kill`: one of six workers killed with SIGKILL, orphaned events claimed again after the lease |
+| Broker or consumer unavailable | Transaction capture keeps working and the outbox grows visibly within bounds | Drill with the worker off: 2,000 transactions accepted and the backlog visible. Nothing bounds the outbox if the worker stays down |
+| Malformed event | Quarantined with safe error metadata, with no endless crash loop | Tests: `PermanentFailure` and an unknown event type are quarantined at once |
+| Wake-up signal lost or the listener cut | Delivery still happens, only later | Tests: the worker delivers by polling when the listener cannot connect, and the listener reconnects after its connection is killed |
+| Out-of-order updates | The projection stays correct or detects the missing version | Test: either order of two events gives the same totals |
+| Replay all events | The rebuilt projection matches the authoritative totals | Tests: `rebuildAll` equals handling events one by one, and `findDifferences` finds nothing |
 
 ## 11. RabbitMQ or Kafka
 
@@ -154,35 +156,77 @@ If transactions can be edited or voided, a running `+amount` projection can go w
 
 Current recommendation: neither on day one. Use a PostgreSQL outbox and worker first. Add a broker as a later milestone and record the choice in an ADR.
 
-## 12. Folder boundaries (when implemented)
+## 12. Folder boundaries
+
+In the code, event contracts are in `modules/transactions/transactions.events.ts`, the outbox code is in `infrastructure/messaging/`, the consumer is in `modules/summaries/`, and the worker is a second entry file, `apps/api/src/worker.ts`, not a separate `apps/worker` package.
 
 <p align="center">
-  <img src="diagrams/event-code-layout.svg" alt="Folders that hold event code once it exists." width="100%">
+  <img src="diagrams/event-code-layout.svg" alt="Folders that hold event code: the transactions module defines events, the summaries module holds the consumer, the messaging folder holds the outbox claim and worker loop, and worker.ts starts the worker." width="100%">
 </p>
 
 ## 13. Definition of done
 
-- Event contracts are documented and versioned.
-- The transaction and its outbox row are written atomically.
-- Retries do not duplicate financial side effects.
-- Failed events are recoverable and observable.
-- Reconciliation confirms projections match source data.
-- A developer can explain and reproduce every failure drill.
+- Event contracts are documented and versioned. *Met* for the three events.
+- The transaction and its outbox row are written atomically. *Met* for recording, corrections, category changes and import commits.
+- Retries do not duplicate financial side effects. *Met:* the inbox skips repeats and rebuilding makes any repeat harmless.
+- Failed events are recoverable and observable. *Observable:* met. *Recoverable:* met. Retries are automatic, and `npm run requeue` lists quarantined events and puts them back.
+- Reconciliation confirms projections match source data. *Met:* `npm run reconcile`.
+- A developer can explain and reproduce every failure drill. *Met* through the tests and the drill script in section 10.
 
-## 14. Built in M5
+## 14. Built in M5 (replaced in M6)
 
-`transactions.service.ts` publishes `transaction.recorded.v1` after `record()` saves a new row. A replay of the same idempotency key, a failed validation and a failed save publish nothing. Corrections, transfers and imports publish nothing yet.
+M5 published `transaction.recorded.v1` through an in-memory bus after `record()` saved a row. It taught three things, and the code was deleted once the outbox replaced it:
 
-`infrastructure/events/event-bus.ts` wraps Node's `EventEmitter`. Listeners run in the caller's request, in registration order, and `emit()` stops at the first one that throws. An unguarded listener could therefore fail a request whose money is already saved, and could stop later listeners from running. An async listener that rejects would be an unhandled rejection. The bus guards each listener on its own, so a sync throw or an async rejection is logged (error and event type only) and the others still run. One subscriber, `transactions.audit.ts`, counts recorded transactions per user, skips an event id it has already seen and logs ids only.
-
-**Which crashes lose an in-memory event.** The save commits first, then the event is published, so there is a gap between the two:
+- `EventEmitter` runs listeners one after another inside the caller's request, and `emit()` stops at the first one that throws. An unguarded listener could fail a request whose money was already saved and starve the listeners after it. The fix was to guard each listener on its own.
+- A listener that returns a rejected promise is an unhandled rejection unless it is caught.
+- The save commits first and the event is published second, so there is a gap between them:
 
 | Crash point | Result |
 |---|---|
 | Before the database commit | No transaction and no event. Correct. |
-| After the commit, before or during `publish` | The transaction exists, the event is gone for good, and nothing records that it was owed. |
-| After the listeners ran | Nothing lost, but the audit counts reset on restart because they live in memory. |
+| After the commit, before or during the publish | The transaction exists, the event is gone for good, and nothing records that it was owed. |
+| After the listeners ran | Nothing lost, but anything kept in memory, such as a counter, resets on restart. |
 
-The middle row is the dual-write failure. It is why an in-memory event cannot carry a financial side effect, and why M6 writes the event into the database in the same transaction as the row.
+The middle row is the dual-write failure. It is why an in-memory event cannot carry a financial side effect.
 
-The envelope omits `correlationId` and `aggregateVersion` from section 5 until a consumer needs them.
+## 15. Built in M6
+
+The decision is recorded in [ADR 0005](adr/0005-transactional-outbox.md). This section holds what was built and measured.
+
+**Writing the event.** `create` in `transactions.repository.ts` saves the transaction and its outbox row in one database transaction. A failed outbox insert rolls the transaction back, and a replay or a lost idempotency race writes no second row. The envelope's `eventId` is the outbox row's id. Corrections write two events, a voided one for the original and a recorded one for the replacement, and category changes write one, in the same database transaction as the change. Committing an import that kept at least one row writes one `import.completed.v1` for the whole batch, in the same database transaction as the batch and its rows. Transfers write none, because totals leave them out.
+
+**Claiming.** `infrastructure/messaging/outbox.repository.ts` claims rows with one statement: `UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP LOCKED)`. It takes pending rows that are due, and processing rows whose lease has run out, which belong to a dead worker. Skipped rows are the ones another worker holds. The claim adds one to `attempts`, so an event that keeps killing its worker runs out of attempts instead of looping forever.
+
+**Delivering.** `outbox.worker.ts` runs one batch at a time. A handler that succeeds marks the row delivered. A handler that throws sends the row back with a later retry time, using a capped exponential wait with random jitter. After the last allowed attempt, or for an event type with no handler, the row is quarantined. Only the error's class name is stored, because an error message could contain financial details.
+
+**Placeholder values, not measured:** poll every 1 second, 30 second lease, 5 attempts, a 1 second wait that doubles up to 60 seconds, batches of 10.
+
+**Consumer.** `modules/summaries/monthly-totals.projector.ts` handles `transaction.recorded.v1`, `transaction.voided.v1` and `category.changed.v1`, which all mean the same thing to it: rebuild the month this transaction sits in. A second handler takes `import.completed.v1`: it reads the distinct accounts and months of the batch's stored rows and rebuilds each once, taking the per-month locks in a fixed order so two workers on overlapping months cannot deadlock. `monthlyTotalsHandlers` lists the four types, and the worker and the flow test both use it, so a type missing from the list fails a test. In one database transaction it records the event id in `processed_events`, looks up the stored transaction (the event only points at it, and the lookup checks the user), takes a lock for that user, account and month, and rebuilds that month's `monthly_totals` rows from the posted ledger. Rebuilding, not adding, means a repeated or out-of-order event cannot drift the numbers. The lock matters: without it, two workers rebuilding one month at once could write the older picture last and hide a newer transaction. A malformed event, or one for an unknown transaction or another user's transaction, throws `PermanentFailure` and is quarantined at once, since retrying cannot help.
+
+**Timing check (simulated, 2026-12-09).** `npm run bench:outbox` (`apps/api/scripts/bench/outbox.ts`) runs the real claim and worker code against the test database. The first run was on one laptop, with the database in Docker, all workers in one Node process and handlers simulated by sleeping. An empty claim took about 1 ms, and 200,000 old delivered rows did not slow it. 5,000 events drained at about 520 events per second with one worker, 1,060 with two and 1,880 with four, each handled exactly once. With 25 ms handlers, one worker handled 35 events per second and four handled 140, because a worker handles its batch one event at a time. With 10% injected failures all 1,000 events were delivered, none lost or stuck. A handler that outlasted its lease was run twice. Repeat runs vary by tens of percent on the same machine, so compare runs only on one machine. It was not measured against real network latency or alongside API traffic.
+
+**Lease rule.** Nothing extends a lease while a handler runs. The lease starts when a batch is claimed, so the worker stops starting events once 80% of it is used and hands the unstarted ones back untouched, without charging them an attempt. A single handler that itself runs longer than the lease is still claimed twice, and no batching rule can prevent that. Any consumer can therefore see a duplicate, which is why consumers must tolerate repeats.
+
+**Worker process.** `npm run worker` runs `src/worker.ts`, a separate process that shares the API's database code. It polls every second, claims again at once while batches come back full, logs a database error and keeps going, and on SIGINT or SIGTERM finishes the batch in hand before it exits. If a handler hangs, a 10 second deadline forces the exit, and the lease then returns the event for another try.
+
+**Retention.** The worker deletes delivered events and inbox rows older than 7 days (a placeholder) once an hour. Quarantined, pending and processing events are never deleted, since a person has to look at them. An inbox row is only needed while a redelivery is still possible.
+
+**Crash drill (by hand, 2026-12-09).** With the worker off, the real API took 2,000 transactions over HTTP and queued 2,000 pending events while `monthly_totals` stayed empty. The worker was started and killed with `kill -9` after about 2 seconds, leaving 277 delivered, 3 processing and 1,720 pending. One event's work had committed but the worker died before marking it delivered. A restarted worker delivered the rest, and the 3 orphans came back once their 30 second lease ran out. Final state: 2,000 delivered, none quarantined, the inbox holding 2,000 rows, and zero rows where `monthly_totals` differed from a fresh grouping of the ledger. The totals matched on the sum as well (1,980,000 paise of expense). The event already applied before the crash was skipped by the inbox, not applied twice.
+
+**Reconciliation and backlog.** `monthly-totals.reconcile.ts` has `findDifferences`, which lists every user, account, month, category and kind where `monthly_totals` disagrees with the ledger (wrong total, missing row or extra row), and `rebuildAll`, which clears and rebuilds the table from the ledger under a table lock. `npm run reconcile` prints both the backlog and the differences, and rebuilds first with `--rebuild`. While events are still pending, a difference can be plain lag. The outbox backlog (pending, retrying, processing and quarantined counts, and the age of the oldest unfinished event) is logged once a minute, as a warning when anything is quarantined.
+
+**Several processes (2026-12-09).** `npm run drill:workers` spawns real worker processes, records 6,000 transactions through the real service while they drain, optionally kills one with SIGKILL and restarts it, then checks that every event was delivered once, none quarantined, and no row differs from the ledger. On this machine (8 cores, 16 threads, 22 GB, PostgreSQL in Docker with default memory settings) all runs passed. Work split evenly across processes. With every transaction in one account and two months, throughput was 163, 256, 364 and 398 events per second at 1, 2, 4 and 6 workers, because rebuilds of one account-month take one lock. Spread over 24 accounts, 6 workers kept pace with the recorder at 562 events per second, which is the recorder's limit, not theirs. A single worker handled about 140 to 175 events per second whether the ledger held 500 or 6,000 transactions, so the cost of one event did not grow with the month's size at these sizes. A hot account-month, such as a bulk import into one month, is the case where more workers stop helping. With one of six workers killed, all events were still delivered; 7 were claimed twice (the killed worker's batch) and the drain took 33.5 s instead of 15 s, because those 7 waited out the 30 second lease.
+
+**Delay and pruning (simulated).** With the 1 second poll alone, the time from saving an event to its handler starting was 497 ms at the median, 895 ms at the 95th percentile and 980 ms at most. Deleting 500,000 old delivered events and 500,000 old inbox rows took 0.5 s, and claims running meanwhile had a 99th percentile of 12.9 ms.
+
+**Phase 2 check (by hand, 2026-12-09).** With the real API and worker running, a ₹250 expense in Account A in November, then a correction to ₹260 in Account B in December, then a category change: after each step the monthly totals showed exactly the current picture, with the November row gone after the correction. All four events were delivered and `npm run reconcile` reported a match. A test through the service, outbox, worker and projector does the same, and removing either the voided or the category handler from the list makes it fail.
+
+**Requeue.** `npm run requeue` lists the quarantined events (and changes nothing). With `--all`, or with one or more `--id` values, it puts quarantined events back as new, due now, with a fresh set of attempts, for after the cause is fixed. Only quarantined events are touched, so a delivered, pending or processing event is never changed, even if its id is given. The last error code stays on the row until the event is delivered.
+
+**Phase 3 check (by hand, 2026-12-09).** With the real API and worker running, a 1,000-row import spanning three months was committed over HTTP. It produced one outbox event, one claimed batch and one consumer run that rebuilt all three months, where per-row events would have meant 1,000. Replaying the same commit wrote no second event, and `npm run reconcile` reported a match. The multi-process drill was rerun afterwards, with one of six workers killed and with four workers on a single hot account-month: both passed.
+
+**Wake-up.** A trigger on `outbox_events` (migration `add_outbox_notify`) sends `NOTIFY outbox` once per insert statement, delivered only when the transaction commits. `outbox.listener.ts` holds a connection of its own that listens, never opens a transaction, and reconnects with a growing wait if it is cut. It wakes the worker loop at once, remembers a signal that arrives while the worker is busy, and sets itself signalled after every connect so the loop reads the table straight away. The 1 second poll stays: a signal can be missed, and the poll also notices retries that become due. The backlog report logs how full PostgreSQL's notification queue is and warns past half full, because a full queue would fail the commit of any write that sends a signal.
+
+**Wake-up measured (2026-12-09).** In the benchmark, the wait from saving an event to its handler starting was a median of 540 ms (95th percentile 919 ms, max 931 ms) with the poll alone and 6 ms (7 ms, 17 ms) with the listener. With the real API and worker, 10 spaced transactions waited 4 to 15 ms before being claimed (median 5 ms). After the listener's connection was killed from inside PostgreSQL it was back within seconds, and the next transaction was claimed 26 ms after the request was sent. The multi-process drill passed again with a listener in every worker, including a hard kill of one. Every worker hears every signal, so under load workers claim many small batches instead of fewer full ones (about 800 claims per worker against about 100), with throughput unchanged.
+
+Still to build: nothing in M6. M8 compares RabbitMQ and Kafka (ADR 0006).

@@ -1,8 +1,6 @@
 import { HttpError } from "../../infrastructure/http/http-error.ts";
 import { invalidField } from "../../infrastructure/http/request-body.ts";
-import type { EventBus } from "../../infrastructure/events/event-bus.ts";
 import type { AccountService } from "../accounts/accounts.service.ts";
-import { transactionRecorded, TRANSACTION_RECORDED } from "./transactions.events.ts";
 import type { ListFilter, NewTransaction, Totals, Transaction, TransactionRepository } from "./transactions.repository.ts";
 
 export interface Correction {
@@ -41,12 +39,8 @@ function replayCorrection(stored: Transaction, originalId: string, change: Corre
   throw keyReused();
 }
 
-export function createTransactionService(deps: {
-  transactions: TransactionRepository;
-  accounts: AccountService;
-  events: EventBus;
-}) {
-  const { transactions, accounts, events } = deps;
+export function createTransactionService(deps: { transactions: TransactionRepository; accounts: AccountService }) {
+  const { transactions, accounts } = deps;
 
   async function checkCategory(userId: string, categoryId: string, kind: NewTransaction["kind"]): Promise<void> {
     const category = await transactions.findCategory(userId, categoryId);
@@ -67,10 +61,7 @@ export function createTransactionService(deps: {
 
       await checkReferences(userId, input);
       const created = await transactions.create(userId, idempotencyKey, input);
-      if (created) {
-        events.publish(TRANSACTION_RECORDED, transactionRecorded(userId, created));
-        return created;
-      }
+      if (created) return created;
 
       // A request with the same key won the race between our lookup and our insert.
       const winner = await transactions.findByKey(userId, idempotencyKey);

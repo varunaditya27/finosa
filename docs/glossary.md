@@ -15,7 +15,7 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 | **Transfer** | Money moved between two of your own accounts. It is not income or spending. |
 | **Transfer leg** | One of the two records a transfer is stored as: money out of one account and the same money into the other. They are written together or not at all. |
 | **Import batch** | The record of one CSV import: which file it came from (its checksum), how many rows were imported, left out, flagged as repeats or had errors. |
-| **Reconciliation** | Comparing your own records with the bank's to check that they agree. In FinOSA you enter a statement's closing balance and date, and the app shows the balance it worked out for that day and the difference. See [AccountingTools](https://www.accountingtools.com/articles/bank-reconciliation). |
+| **Reconciliation** | Comparing your own records with the bank's to check that they agree. In FinOSA you enter a statement's closing balance and date, and the app shows the balance it worked out for that day and the difference. See [AccountingTools](https://www.accountingtools.com/articles/bank-reconciliation). The same word is used for checking that the monthly totals table agrees with the ledger. |
 | **Idempotency key** | A unique value the client sends with a request. If the same key arrives again, the server returns the first result instead of repeating the work. |
 | **Idempotent** | Safe to repeat: running it again leaves the result unchanged. |
 | **Event** | A record that something already happened, such as "transaction recorded". |
@@ -27,8 +27,21 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 | **At-least-once delivery** | An event may arrive more than once but is not lost. Consumers must tolerate repeats. |
 | **Eventual consistency** | A derived view may briefly lag behind the latest write, then catches up. |
 | **Projection** | A summary, such as monthly totals, rebuilt from the original records. |
+| **Dual-write problem** | Changing two places, such as a database and a message system, with no way to make both succeed or both fail. A crash between the two writes leaves one changed and the other not. |
+| **Worker** | A background program that does jobs outside the request that created them. FinOSA's worker delivers the events saved in the outbox. |
+| **Lease** | A time-limited claim on a job. A worker that takes an event has 30 seconds to finish it. If the worker dies, the claim runs out and another worker can take the event. Like a library loan that goes back on the shelf if you do not return it. Unlike a library, FinOSA does not let a worker renew the loan. |
+| **Quarantine** | Setting aside an event that failed too often or can never succeed, so a person can look at it. Nothing deletes a quarantined event. |
+| **Backoff and jitter** | Waiting longer after each failed try (1 second, 2, 4, up to a cap), plus a small random extra, so many failing jobs do not all retry at the same moment. |
+| **Inbox table** | A table where a consumer notes which event ids it has handled, so a repeated event is skipped. It is written in the same database transaction as the work. In FinOSA it is `processed_events`. |
+| **Row lock and `SKIP LOCKED`** | A row lock reserves a database row while one transaction uses it. `SKIP LOCKED` lets a second worker pass over reserved rows instead of waiting, so two workers never take the same event. See the [PostgreSQL SELECT reference](https://www.postgresql.org/docs/current/sql-select.html). |
+| **Advisory lock** | A lock whose meaning the program chooses, held by PostgreSQL until the transaction ends. FinOSA locks "this user, this account, this month" so two workers do not rebuild the same month at once. The database does not enforce it: only code that asks for the lock is held back. See [Explicit Locking](https://www.postgresql.org/docs/current/explicit-locking.html). |
+| **Database trigger** | A rule stored in the database that runs by itself when a row is inserted, changed or deleted. FinOSA uses one to send the wake-up signal whenever outbox rows are committed. It lives in hand-written migration SQL. |
+| **Backlog** | The events waiting in the outbox. Its size, and the age of the oldest one, show whether the worker keeps up. |
+| **Rebuild (replay)** | Clearing a derived table and computing it again from the ledger. It never re-runs the original money writes. |
+| **Retention** | How long old records are kept before they are deleted. FinOSA deletes delivered events after 7 days. |
+| **`LISTEN/NOTIFY`** | A PostgreSQL feature: a program asks to be told when another announces something, so it need not keep checking. The announcement is not stored for a program that is not listening. FinOSA uses it only to wake the worker sooner: the table stays the source of truth and the worker still polls. See [NOTIFY](https://www.postgresql.org/docs/current/sql-notify.html). |
 | **Modular monolith** | One deployable program split internally into clearly separated modules. |
-| **ORM** | Object-relational mapper: a library that lets code read and write database rows as TypeScript objects instead of hand-written SQL. FinOSA plans to use Prisma. |
+| **ORM** | Object-relational mapper: a library that lets code read and write database rows as TypeScript objects instead of hand-written SQL. FinOSA uses Prisma. |
 | **Migration** | A versioned script that changes the database's structure, so every environment can be brought to the same state. |
 | **Dead-letter** | Another name for quarantine: parking an event that keeps failing so it can be inspected instead of retried forever. |
 | **Zod** | A library that checks incoming data (for example JSON from the app) against a described shape when the program runs. |

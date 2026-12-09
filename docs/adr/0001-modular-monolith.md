@@ -12,7 +12,7 @@ FinOSA has one developer, one mobile app and one database. Several deployable se
 
 ## Decision
 
-Build one deployable backend, split inside into feature modules (accounts, transactions, imports, reports). Each module owns its rules and exposes a narrow interface, so other modules do not reach into its tables. The Python ML service is the one separate program, because its tools are written in Python (see [AI and ML Design](../07-ai-ml-design.md)).
+Build one deployable backend, split inside into feature modules such as accounts, transactions, transfers, imports and summaries. Each module owns its rules and exposes a narrow interface, so other modules do not reach into its tables. The Python ML service is the one separate program, because its tools are written in Python (see [AI and ML Design](../07-ai-ml-design.md)).
 
 ## Consequences
 

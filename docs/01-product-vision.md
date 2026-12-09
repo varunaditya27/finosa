@@ -64,7 +64,7 @@ The assistant must separate observed data, inference and recommendation.
 
 One recorded transaction can trigger several independent reactions: refresh totals, suggest a category, check for recurring patterns, send a notification. Events let those happen without making the transaction write wait for each of them.
 
-The plan is incremental: define explicit domain events first, then add durable delivery through a transactional outbox and a worker once asynchronous consumers exist. A message broker is a later decision.
+The path is incremental: in-memory events first, as a learning step (M5), then durable delivery through a transactional outbox and a worker (M6). A message broker is a later decision.
 
 ## 8. What FinOSA is not
 
@@ -92,7 +92,7 @@ The plan is incremental: define explicit domain events first, then add durable d
 
 1. **Users:** v0.1 runs locally with made-up data and one built-in test user. Every record still has an owner, so real login can be added later. Real login is a separate step before any real financial data or online hosting.
 2. **Getting data in:** manual entry first, then one CSV template that FinOSA defines. No bank-specific parsing.
-3. **Balances:** a calculated balance: the stated opening balance plus recorded movements. It is labeled as calculated, and a check against statement balances comes later.
+3. **Balances:** a calculated balance: the stated opening balance plus recorded movements. It is labeled as calculated, and the app can check it against a bank statement balance.
 4. **AI:** none in v0.1 or v0.2. Category suggestions and repeating-payment detection come first (roadmap M7), then spending forecasts, and a read-only assistant much later (M10). The design is in [AI and ML Design](07-ai-ml-design.md).
 5. **Scope of v0.1:** roadmap milestones M0 to M6, which includes in-process events and the durable outbox worker.
 

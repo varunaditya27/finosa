@@ -48,7 +48,9 @@ Financial bugs usually begin with ambiguous concepts. Is a transfer an expense? 
 
 This is a conceptual diagram. A transfer is modeled as exactly two linked transaction legs, enforced by application logic and database constraints, not by the diagram's cardinality.
 
-## 5. Candidate fields
+## 5. Fields
+
+The schema in `apps/api/prisma/schema.prisma` is the exact version of what follows.
 
 **`users`**
 - `id` (UUID), `created_at`, `updated_at`
@@ -65,12 +67,13 @@ This is a conceptual diagram. A transfer is modeled as exactly two linked transa
 - `id`, `user_id`, `account_id`
 - `kind` (`income`, `expense`, `transfer_in`, `transfer_out`)
 - `amount_minor` (positive integer), `currency`
-- `status` (`posted`, `pending`, `voided`)
+- `status` (`posted`, `voided`; `pending` is not stored in v0.1)
 - `effective_date` (calendar date), `created_at`, `updated_at`
 - `description`, `merchant` (sensitive, optional)
-- `category_id` (nullable), `import_batch_id` (nullable)
-- `external_reference`, `source_fingerprint`, `idempotency_key` (nullable)
-- `transfer_id`, `replaces_id` (nullable; the voided transaction this one replaces)
+- `category_id` (nullable), `origin` (`manual`, `csv`)
+- `idempotency_key` (nullable)
+- `import_batch_id`, `source_reference`, `source_row` (nullable; set for imported rows)
+- `transfer_id` (nullable), `replaces_id` (nullable; the voided transaction this one replaces)
 
 **`transfers`**
 - `id`, `user_id`, `from_account_id`, `to_account_id`
@@ -85,7 +88,7 @@ This is a conceptual diagram. A transfer is modeled as exactly two linked transa
 - Counts: rows in the file, imported, skipped (new rows the user left out), duplicates (flagged rows left out), failed (rows with errors). Every row is counted once, so the four outcome counts add up to the row count.
 - A batch is written together with its transactions or not at all, so it has no state column.
 
-When event-driven delivery begins, add `outbox_events` and per-consumer `processed_events` tables (see [Event-Driven Design](05-event-driven-design.md)).
+Event delivery adds three tables (see [Event-Driven Design](05-event-driven-design.md) and [ADR 0005](adr/0005-transactional-outbox.md)): `outbox_events` (the events waiting to be delivered), `processed_events` (which events each consumer has handled) and `monthly_totals` (monthly income and expense per account and category, rebuilt from the ledger and never the source of truth).
 
 ## 6. Balances and reports
 
@@ -103,7 +106,7 @@ Count only activity after the opening balance's effective cutoff. Define inclusi
 
 **Example:** an account opens at ₹10,000, receives ₹2,000 income and pays a ₹1,250 expense, so the derived balance is ₹10,750. A ₹500 transfer to another owned account brings this account to ₹10,250 and leaves the combined total unchanged.
 
-This is a derived balance, not a certified bank balance. Transactions outside the imported window, missing entries, fees and statement cutoffs can all cause differences. A later reconciliation feature can compare it with balances taken from statements.
+This is a derived balance, not a certified bank balance. Transactions outside the imported window, missing entries, fees and statement cutoffs can all cause differences. The balance check compares it with a balance taken from a statement: enter the statement's date and closing balance, and the app shows the balance it worked out for that day and the difference.
 
 **Monthly reporting**
 - Transactions carry a calendar date, so monthly totals group by that date with no time-zone conversion. Transactions on the same day are ordered by creation time, then by ID.
@@ -116,11 +119,13 @@ This is a derived balance, not a certified bank balance. Transactions outside th
 
 Import pipeline: upload, parse, normalize, validate, detect candidate duplicates, preview, user confirms, database transaction, summary.
 
-Matching signals, strongest first:
+Matching signals as built, strongest first:
 
-1. A trustworthy source-provided unique ID, together with account and source.
-2. File checksum plus row position in an already committed batch (exact file replay).
-3. Account, amount, date and normalized description. This is a heuristic and can flag legitimate repeat purchases.
+1. A reference supplied in the file that an earlier import into the same account already used (method `reference`, high confidence).
+2. The same account, direction, amount, day and normalized description as a posted transaction (method `same_details`, medium confidence). This is a heuristic and can flag legitimate repeat purchases.
+3. The same details as an earlier row of the same file (method `same_in_file`, low confidence).
+
+The file's checksum is not a signal for single rows. It tells the user that the same file was imported before, and it lets a repeated commit request be recognised.
 
 The preview shows the method and confidence behind each suggestion; they are not stored after the import. Two identical purchases at the same shop are common, so a heuristic match must never silently discard a valid one.
 
@@ -128,7 +133,7 @@ An uploaded file is deleted as soon as the import finishes. Only its checksum an
 
 ## 8. Corrections and audit
 
-Category and description edits change the record in place and update `updated_at`. Changing an amount, date or account is a correction: the original is set to `voided` (kept, excluded from balances and totals) and a replacement is posted with `replaces_id` pointing to it. Nothing posted is hard-deleted, so every past total can be explained. Deleting an account is the one exception: it removes all of that user's data.
+Category and description edits change the record in place and update `updated_at`. Recording a transaction, correcting one, changing a category and committing an import each also save an outbox event in the same database transaction, so the monthly totals are updated by the worker. Changing an amount, date or account is a correction: the original is set to `voided` (kept, excluded from balances and totals) and a replacement is posted with `replaces_id` pointing to it. Nothing posted is hard-deleted, so every past total can be explained. Deleting an account is the one exception: it removes all of that user's data.
 
 Record each transaction's origin (`manual`, `csv`, later `integration`) and use stable identifiers, so history stays explainable even if UI labels change.
 
@@ -142,11 +147,11 @@ Design targets:
 - A transfer's source and destination accounts must differ.
 - Unique `(user_id, idempotency_key)` where applicable.
 - An index on `(user_id, account_id, effective_date DESC, id)` for transaction queries.
-- `CHECK` rules cannot be written in the Prisma schema file, so they are added as hand-written SQL in the migration.
+- `outbox_events` is indexed on `(status, available_at)`, the filter the worker's claim uses. `monthly_totals` is unique per user, account, month, category and kind, and treats a missing category as one value, so an uncategorized row cannot repeat. `CHECK` rules for both are hand-written in the migration.
 - Category and import-batch indexes based on real query plans.
 - Suitable transaction isolation for transfer legs and import commits.
 
-Do not finalize any SQL migration until the opening-balance and transfer representation and the authentication strategy are settled.
+Authentication columns are added in the login milestone.
 
 ## 10. Test fixtures
 
@@ -169,5 +174,6 @@ Do not finalize any SQL migration until the opening-balance and transfer represe
 - **Currency and money type:** INR only in v0.1, `BIGINT` and `bigint`.
 - **Deletion:** deleting an account removes all of its data; uploaded files are not kept.
 - **Balance:** calculated from the opening balance and posted movements, and labeled as calculated.
+- **Events:** saved in an outbox table in the same database transaction as the change and delivered by a worker ([ADR 0005](adr/0005-transactional-outbox.md)).
 
 Still to write before any real user: a fuller retention and privacy policy.

@@ -39,6 +39,15 @@ enum TransactionStatus {
   @@map("transaction_status")
 }
 
+enum OutboxStatus {
+  pending
+  processing
+  delivered
+  quarantined
+
+  @@map("outbox_status")
+}
+
 enum TransactionOrigin {
   manual
   csv
@@ -56,6 +65,7 @@ model User {
   transactions  Transaction[]
   importBatches ImportBatch[]
   transfers     Transfer[]
+  monthlyTotals MonthlyTotal[]
 
   @@map("users")
 }
@@ -77,6 +87,7 @@ model Account {
   importBatches ImportBatch[]
   transfersOut  Transfer[]    @relation("TransferFrom")
   transfersIn   Transfer[]    @relation("TransferTo")
+  monthlyTotals MonthlyTotal[]
 
   @@map("accounts")
 }
@@ -87,8 +98,9 @@ model Category {
   name   String
   kind   CategoryKind
 
-  user         User          @relation(fields: [userId], references: [id])
-  transactions Transaction[]
+  user          User           @relation(fields: [userId], references: [id])
+  transactions  Transaction[]
+  monthlyTotals MonthlyTotal[]
 
   @@unique([userId, kind, name])
   @@map("categories")
@@ -170,4 +182,47 @@ model Transfer {
 
   @@unique([userId, idempotencyKey])
   @@map("transfers")
+}
+
+model OutboxEvent {
+  id            String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  eventType     String       @map("event_type")
+  aggregateId   String       @map("aggregate_id") @db.Uuid
+  payload       Json
+  occurredAt    DateTime     @default(now()) @map("occurred_at") @db.Timestamptz()
+  availableAt   DateTime     @default(now()) @map("available_at") @db.Timestamptz()
+  lockedUntil   DateTime?    @map("locked_until") @db.Timestamptz()
+  attempts      Int          @default(0)
+  status        OutboxStatus @default(pending)
+  lastErrorCode String?      @map("last_error_code")
+
+  @@index([status, availableAt])
+  @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  consumerName String   @map("consumer_name")
+  eventId      String   @map("event_id") @db.Uuid
+  processedAt  DateTime @default(now()) @map("processed_at") @db.Timestamptz()
+
+  @@id([consumerName, eventId])
+  @@map("processed_events")
+}
+
+model MonthlyTotal {
+  id               String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId           String          @map("user_id") @db.Uuid
+  accountId        String          @map("account_id") @db.Uuid
+  month            DateTime        @db.Date
+  categoryId       String?         @map("category_id") @db.Uuid
+  kind             TransactionKind
+  totalMinor       BigInt          @map("total_minor")
+  transactionCount Int             @map("transaction_count")
+
+  user     User      @relation(fields: [userId], references: [id])
+  account  Account   @relation(fields: [accountId], references: [id])
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, accountId, month, categoryId, kind], map: "monthly_totals_slot_key")
+  @@map("monthly_totals")
 }

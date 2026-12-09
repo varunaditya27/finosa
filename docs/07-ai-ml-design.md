@@ -2,7 +2,7 @@
 
 # AI and ML Design
 
-Status: decisions recorded; nothing is implemented. AI work starts after the backend foundation (roadmap M1 to M4) and the worker (M6) exist.
+Status: decisions recorded; no AI or ML code exists yet. The backend foundation (roadmap M1 to M4) is built, and AI work starts once the worker (M6) is finished.
 
 </div>
 
@@ -28,7 +28,7 @@ More AI features can be added later. Each needs an entry here first.
 
 | Part | Language | Role |
 |---|---|---|
-| API (`node:http`) | TypeScript | Saves transactions and emits `transaction.recorded.v1`. Never waits for the ML service. |
+| API (`node:http`) | TypeScript | Saves transactions and writes `transaction.recorded.v1` to the outbox. Never waits for the ML service. |
 | Worker (M6) | TypeScript | Reacts to the event, calls the ML service, stores the suggestion. |
 | ML service (`ml/` at the repo root) | Python, FastAPI, managed by `uv` | Runs models and returns suggestions. Holds no financial data of its own. |
 
