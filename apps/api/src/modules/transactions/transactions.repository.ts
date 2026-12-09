@@ -68,9 +68,9 @@ export interface TransactionRepository {
   list(userId: string, filter: ListFilter): Promise<Transaction[]>;
   /** Over everything the filter matches, ignoring the cursor and the limit. */
   totals(userId: string, filter: ListFilter): Promise<Totals>;
-  // shortcut: categories have no module yet, move this when they get one.
   /** Sets or clears the category of a posted transaction. Null when it is missing or no longer posted. */
   updateCategory(userId: string, id: string, categoryId: string | null): Promise<Transaction | null>;
+  // shortcut: categories have no module yet, move this when they get one.
   findCategory(userId: string, id: string): Promise<{ id: string; kind: CategoryKind } | null>;
 }
 
@@ -171,10 +171,13 @@ export function createTransactionRepository(db: PrismaClient): TransactionReposi
         take: limit,
       });
       const transferIds = [...new Set(rows.flatMap((row) => (row.transferId ? [row.transferId] : [])))];
-      const transfers = await db.transfer.findMany({
-        where: { userId, id: { in: transferIds } },
-        select: { id: true, fromAccountId: true, toAccountId: true },
-      });
+      const transfers =
+        transferIds.length === 0
+          ? []
+          : await db.transfer.findMany({
+              where: { userId, id: { in: transferIds } },
+              select: { id: true, fromAccountId: true, toAccountId: true },
+            });
       const byId = new Map(transfers.map((t) => [t.id, t]));
       return rows.map((row) => {
         const transfer = row.transferId ? byId.get(row.transferId) : undefined;

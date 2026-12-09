@@ -42,13 +42,13 @@ function replayCorrection(stored: Transaction, originalId: string, change: Corre
 export function createTransactionService(deps: { transactions: TransactionRepository; accounts: AccountService }) {
   const { transactions, accounts } = deps;
 
-  // An account that is missing and one that belongs to someone else look identical on purpose.
   async function checkCategory(userId: string, categoryId: string, kind: NewTransaction["kind"]): Promise<void> {
     const category = await transactions.findCategory(userId, categoryId);
     if (!category) throw invalidField("categoryId", "unknown category");
     if (category.kind !== kind) throw invalidField("categoryId", `not an ${kind} category`);
   }
 
+  // An account that is missing and one that belongs to someone else look identical on purpose.
   async function checkReferences(userId: string, input: NewTransaction): Promise<void> {
     if (!(await accounts.get(userId, input.accountId))) throw invalidField("accountId", "unknown account");
     if (input.categoryId) await checkCategory(userId, input.categoryId, input.kind);
