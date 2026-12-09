@@ -76,7 +76,7 @@ Then add event-based reactions, first in process for learning, then durable. Int
 
 **Exit:** importing the same file twice never silently doubles totals; legitimate look-alike expenses can be kept on purpose.
 
-### M5. EDA fundamentals (built, not yet merged)
+### M5. EDA fundamentals (built)
 
 **Deliverables**
 - Event contract for `transaction.recorded.v1` and a local subscriber.
