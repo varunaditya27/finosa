@@ -25,7 +25,7 @@ After a transaction is recorded, independent reactions may include:
 Correctness checks, authorization and the core database write stay inside the command's own transaction. Never defer them to an event.
 
 <p align="center">
-  <img src="diagrams/event-flow.svg" alt="Flow from a recorded transaction through the outbox, worker and dispatcher to the consumers." width="100%">
+  <img src="diagrams/event-flow.svg" alt="Flow from a write request through the transactions service to PostgreSQL, where the change and its outbox row are committed together; a separate outbox worker polls the table and passes each event to the monthly-totals consumer, which rebuilds a derived table, and sets aside events that keep failing." width="100%">
 </p>
 
 ## 3. Learning stages
@@ -157,10 +157,10 @@ Current recommendation: neither on day one. Use a PostgreSQL outbox and worker f
 
 ## 12. Folder boundaries
 
-In the code, event contracts are in `modules/transactions/transactions.events.ts`, the outbox code is in `infrastructure/messaging/`, the consumer is in `modules/summaries/`, and the worker is a second entry file, `apps/api/src/worker.ts`, not a separate `apps/worker` package. The diagram below still shows the earlier plan.
+In the code, event contracts are in `modules/transactions/transactions.events.ts`, the outbox code is in `infrastructure/messaging/`, the consumer is in `modules/summaries/`, and the worker is a second entry file, `apps/api/src/worker.ts`, not a separate `apps/worker` package.
 
 <p align="center">
-  <img src="diagrams/event-code-layout.svg" alt="Folders that hold event code once it exists." width="100%">
+  <img src="diagrams/event-code-layout.svg" alt="Folders that hold event code: the transactions module defines events, the summaries module holds the consumer, the messaging folder holds the outbox claim and worker loop, and worker.ts starts the worker." width="100%">
 </p>
 
 ## 13. Definition of done

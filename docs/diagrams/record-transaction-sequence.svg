@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 660" width="1000" height="660" role="img" aria-labelledby="sequence-title sequence-desc">
 <title id="sequence-title">Recording a transaction</title>
-<desc id="sequence-desc">Sequence diagram of the mobile app recording a transaction through the API, domain logic and PostgreSQL, with later background delivery of the outbox record.</desc>
+<desc id="sequence-desc">Sequence diagram of the mobile app recording a transaction through the API, domain logic and PostgreSQL, with background delivery of the outbox record by a separate worker, which rebuilds the monthly totals.</desc>
 <defs><marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#546C68"/></marker><marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#8A5413"/></marker><marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#16675B"/></marker></defs>
 <rect width="100%" height="100%" fill="#F8F6EF"/>
 <line x1="110" y1="88" x2="110" y2="596" stroke="rgba(20,60,58,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
@@ -8,10 +8,10 @@
 <line x1="470" y1="88" x2="470" y2="596" stroke="rgba(20,60,58,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
 <line x1="650" y1="88" x2="650" y2="596" stroke="rgba(20,60,58,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
 <line x1="830" y1="88" x2="830" y2="596" stroke="rgba(20,60,58,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
-<rect x="626" y="412" width="228" height="160" rx="4" fill="#143C3A" fill-opacity="0.03" stroke="rgba(20,60,58,0.22)" stroke-width="1"/>
+<rect x="626" y="412" width="228" height="184" rx="4" fill="#143C3A" fill-opacity="0.03" stroke="rgba(20,60,58,0.22)" stroke-width="1"/>
 <rect x="626" y="412" width="40" height="16" rx="2" fill="#F8F6EF" stroke="rgba(20,60,58,0.22)" stroke-width="1"/>
-<text x="646" y="424" fill="#546C68" font-size="8" font-weight="500" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" letter-spacing="0.12em">OPT</text>
-<text x="662" y="448" fill="#546C68" font-size="8" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="start" letter-spacing="0.04em">[later: async processing]</text>
+<text x="646" y="424" fill="#546C68" font-size="8" font-weight="500" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" letter-spacing="0.12em">ASYNC</text>
+<text x="662" y="448" fill="#546C68" font-size="8" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="start" letter-spacing="0.04em">[separate process, polls]</text>
 <line x1="110" y1="148" x2="286" y2="148" stroke="#16675B" stroke-width="1.2" marker-end="url(#arrow-link)"/>
 <line x1="294" y1="196" x2="466" y2="196" stroke="#546C68" stroke-width="1.2" marker-end="url(#arrow)"/>
 <line x1="474" y1="244" x2="646" y2="244" stroke="#546C68" stroke-width="1.2" marker-end="url(#arrow)"/>
@@ -36,10 +36,14 @@
 <text x="742" y="473" fill="#4E6864" font-size="8" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">CLAIM OUTBOX</text>
 <text x="874" y="536" fill="#4E6864" font-size="8" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="start" letter-spacing="0.06em">HANDLER</text>
 <text x="874" y="548" fill="#4E6864" font-size="8" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="start" letter-spacing="0.06em">(IDEMPOTENT)</text>
+<line x1="830" y1="572" x2="654" y2="572" stroke="#546C68" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="697" y="552" width="90" height="12" rx="2" fill="#F8F6EF"/>
+<text x="742" y="561" fill="#4E6864" font-size="8" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">REBUILD + INBOX</text>
 <rect x="286" y="140" width="8" height="256" fill="#FFFFFF" stroke="#546C68" stroke-width="0.8"/>
 <rect x="466" y="188" width="8" height="160" fill="#FFFFFF" stroke="#546C68" stroke-width="0.8"/>
 <rect x="646" y="236" width="8" height="64" fill="#FFFFFF" stroke="#546C68" stroke-width="0.8"/>
 <rect x="646" y="476" width="8" height="16" fill="#FFFFFF" stroke="#546C68" stroke-width="0.8"/>
+<rect x="646" y="564" width="8" height="16" fill="#FFFFFF" stroke="#546C68" stroke-width="0.8"/>
 <rect x="44" y="40" width="132" height="48" rx="6" fill="#F8F6EF"/>
 <rect x="44" y="40" width="132" height="48" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
 <text x="110" y="62" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle" >Mobile</text>
@@ -57,9 +61,9 @@
 <text x="650" y="62" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle" >PostgreSQL</text>
 <text x="650" y="78" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >source of truth</text>
 <rect x="764" y="40" width="132" height="48" rx="6" fill="#F8F6EF"/>
-<rect x="764" y="40" width="132" height="48" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1" stroke-dasharray="4,3"/>
+<rect x="764" y="40" width="132" height="48" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
 <text x="830" y="62" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle" >Worker</text>
-<text x="830" y="78" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >later</text>
+<text x="830" y="78" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >separate process</text>
 <line x1="30" y1="616" x2="970" y2="616" stroke="rgba(20,60,58,0.12)" stroke-width="0.8"/>
 <line x1="283" y1="629" x2="311" y2="629" stroke="#16675B" stroke-width="1.2" marker-end="url(#arrow-link)"/>
 <text x="321" y="632" fill="#546C68" font-size="8" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="start" letter-spacing="0.06em">HTTPS CALL</text>
