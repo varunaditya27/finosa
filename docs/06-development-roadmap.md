@@ -189,8 +189,18 @@ Answer from first principles before moving on:
 
 ## 7. Next actions
 
-1. Open the pull request for M6 from the `durable-events` branch.
-2. M7, first intelligence, once M6 is merged.
-3. The login milestone, before any real data or hosting.
+1. M7, first intelligence. M6 is merged (PR 7).
+2. The login milestone, before any real data or hosting.
 
-Still open from earlier milestones: basic GitHub Actions (an M0 deliverable that is not set up yet), and a backup and restore plan before real data.
+## 8. Known gaps
+
+Recorded so they are not forgotten. None blocks M7.
+
+- **No CI.** Basic GitHub Actions (typecheck and tests) was an M0 deliverable and is not set up. The M6 pull request merged with no automated check.
+- **No backup and restore plan** for the database, needed before real data.
+- **No real login.** The API uses one fixed development user.
+- **Never run on a phone.** The mobile app has not been tried against the real backend since M4.
+- **Timings are local only.** Every measurement in doc 05, section 15 comes from a database on one laptop, with no network latency.
+- **Starting values are not tuned.** Poll interval, lease, retry delays, batch size and the 7-day retention are placeholders to revisit with real traffic.
+- **Connection poolers unverified.** The wake-up listener needs a direct database connection. Behaviour behind a pooler such as PgBouncer was not checked.
+- **No alerting.** The backlog and notification-queue levels are only logged, and nobody is told when they rise.
