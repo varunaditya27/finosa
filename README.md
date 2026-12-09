@@ -37,7 +37,7 @@ One mobile app, one backend and one database to begin with. Built with TypeScrip
 
 ## Status
 
-Early build: a backend in [apps/api](apps/api) stores accounts and income and expense transactions in PostgreSQL, and the mobile app in [apps/mobile](apps/mobile) reads and writes them over the API. Login, bank imports and the AI features are not built yet, and nothing here is financial advice. Do not use real financial data with this project.
+Early build: a backend in [apps/api](apps/api) stores accounts, income and expense transactions and transfers between accounts in PostgreSQL, and can import a CSV file with duplicate checks. The mobile app in [apps/mobile](apps/mobile) reads and writes them over the API, imports files, changes categories and checks a balance against a bank statement. Login, direct bank connections and the AI features are not built yet, and nothing here is financial advice. Do not use real financial data with this project.
 
 ## Documentation
 
