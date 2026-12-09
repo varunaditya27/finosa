@@ -1,3 +1,4 @@
+import { createEventBus } from "../../infrastructure/events/event-bus.ts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
 import { HttpError } from "../../infrastructure/http/http-error.ts";
@@ -59,6 +60,7 @@ function buildService() {
   return createTransactionService({
     transactions: createTransactionRepository(db),
     accounts: createAccountService(createAccountRepository(db)),
+    events: createEventBus(createTestLogger().logger),
   });
 }
 
