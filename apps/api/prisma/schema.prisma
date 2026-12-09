@@ -26,6 +26,8 @@ enum CategoryKind {
 enum TransactionKind {
   income
   expense
+  transfer_in
+  transfer_out
 
   @@map("transaction_kind")
 }
@@ -53,6 +55,7 @@ model User {
   categories    Category[]
   transactions  Transaction[]
   importBatches ImportBatch[]
+  transfers     Transfer[]
 
   @@map("users")
 }
@@ -72,6 +75,8 @@ model Account {
   user          User          @relation(fields: [userId], references: [id])
   transactions  Transaction[]
   importBatches ImportBatch[]
+  transfersOut  Transfer[]    @relation("TransferFrom")
+  transfersIn   Transfer[]    @relation("TransferTo")
 
   @@map("accounts")
 }
@@ -107,6 +112,7 @@ model Transaction {
   importBatchId   String?           @map("import_batch_id") @db.Uuid
   sourceReference String?           @map("source_reference")
   sourceRow       Int?              @map("source_row")
+  transferId      String?           @map("transfer_id") @db.Uuid
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
 
@@ -116,8 +122,10 @@ model Transaction {
   replaces    Transaction?  @relation("Replacement", fields: [replacesId], references: [id], onDelete: Restrict)
   replacedBy  Transaction[] @relation("Replacement")
   importBatch ImportBatch?  @relation(fields: [importBatchId], references: [id], onDelete: Restrict)
+  transfer    Transfer?     @relation(fields: [transferId], references: [id], onDelete: Restrict)
 
   @@unique([userId, idempotencyKey])
+  @@unique([transferId, kind])
   @@index([userId, accountId, effectiveDate(sort: Desc), id])
   @@map("transactions")
 }
@@ -141,4 +149,25 @@ model ImportBatch {
 
   @@unique([userId, idempotencyKey])
   @@map("import_batches")
+}
+
+model Transfer {
+  id             String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  fromAccountId  String   @map("from_account_id") @db.Uuid
+  toAccountId    String   @map("to_account_id") @db.Uuid
+  amountMinor    BigInt   @map("amount_minor")
+  currency       String   @default("INR") @db.Char(3)
+  effectiveDate  DateTime @map("effective_date") @db.Date
+  description    String?
+  idempotencyKey String   @map("idempotency_key")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  user        User          @relation(fields: [userId], references: [id])
+  fromAccount Account       @relation("TransferFrom", fields: [fromAccountId], references: [id])
+  toAccount   Account       @relation("TransferTo", fields: [toAccountId], references: [id])
+  legs        Transaction[]
+
+  @@unique([userId, idempotencyKey])
+  @@map("transfers")
 }

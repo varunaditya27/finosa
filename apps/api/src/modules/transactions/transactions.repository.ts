@@ -19,13 +19,16 @@ export interface Transaction {
   categoryId: string | null;
   /** The voided transaction this one corrects, if any. */
   replacesId: string | null;
+  /** Set on the two legs of a transfer. */
+  transferId: string | null;
+  /** On a transfer leg in a list: the account on the other side. */
+  counterpartAccountId: string | null;
   createdAt: Date;
 }
 
-export type NewTransaction = Pick<
-  Transaction,
-  "accountId" | "kind" | "amountMinor" | "effectiveDate" | "description" | "categoryId"
->;
+export type NewTransaction = Pick<Transaction, "accountId" | "amountMinor" | "effectiveDate" | "description" | "categoryId"> & {
+  kind: "income" | "expense";
+};
 
 export interface ListFilter {
   accountId?: string;
@@ -84,6 +87,8 @@ const toTransaction = (row: Row): Transaction => ({
   description: row.description,
   categoryId: row.categoryId,
   replacesId: row.replacesId,
+  transferId: row.transferId,
+  counterpartAccountId: null,
   createdAt: row.createdAt,
 });
 
@@ -97,6 +102,8 @@ const filterWhere = (userId: string, { accountId, categoryId, uncategorized, fro
   status: "posted" as const,
   accountId,
   categoryId: uncategorized ? null : categoryId,
+  // A transfer has no category, so it is never "uncategorized". Across all accounts it shows once, as its sending leg.
+  kind: uncategorized ? { in: ["income", "expense"] as TransactionKind[] } : accountId ? undefined : { not: "transfer_in" as const },
   effectiveDate: { gte: toDate(from), lte: toDate(to) },
 });
 
@@ -163,7 +170,17 @@ export function createTransactionRepository(db: PrismaClient): TransactionReposi
         orderBy: [{ effectiveDate: "desc" }, { id: "desc" }],
         take: limit,
       });
-      return rows.map(toTransaction);
+      const transferIds = [...new Set(rows.flatMap((row) => (row.transferId ? [row.transferId] : [])))];
+      const transfers = await db.transfer.findMany({
+        where: { userId, id: { in: transferIds } },
+        select: { id: true, fromAccountId: true, toAccountId: true },
+      });
+      const byId = new Map(transfers.map((t) => [t.id, t]));
+      return rows.map((row) => {
+        const transfer = row.transferId ? byId.get(row.transferId) : undefined;
+        const counterpart = transfer && (row.kind === "transfer_out" ? transfer.toAccountId : transfer.fromAccountId);
+        return { ...toTransaction(row), counterpartAccountId: counterpart ?? null };
+      });
     },
     async totals(userId, filter) {
       const groups = await db.transaction.groupBy({

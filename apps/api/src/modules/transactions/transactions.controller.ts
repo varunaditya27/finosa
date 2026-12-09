@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { TransactionKind } from "../../infrastructure/database/generated/client.ts";
 import { getCurrentUser } from "../../infrastructure/http/current-user.ts";
 import { HttpError } from "../../infrastructure/http/http-error.ts";
 import { parseWith, readIdempotencyKey, readJsonBody } from "../../infrastructure/http/request-body.ts";
@@ -13,7 +12,7 @@ import type { TransactionService } from "./transactions.service.ts";
 // strict: a currency or status sent by the client is an error, the server decides those.
 const recordSchema = z.strictObject({
   accountId: z.uuid(),
-  kind: z.enum(TransactionKind),
+  kind: z.enum(["income", "expense"]),
   amountMinor: amountMinorSchema,
   effectiveDate: z.iso.date(),
   description: z.string().trim().min(1).max(200).optional(),

@@ -208,3 +208,82 @@ describe("imports", () => {
     });
   });
 });
+
+describe("transfers", () => {
+  async function insertTransfer(userId: string, from: string, to: string, amount = 500, key: string = randomUUID()) {
+    const { rows } = await pool.query(
+      `INSERT INTO transfers (user_id, from_account_id, to_account_id, amount_minor, effective_date, idempotency_key)
+       VALUES ($1, $2, $3, $4, '2026-01-15', $5) RETURNING id`,
+      [userId, from, to, amount, key],
+    );
+    return rows[0].id as string;
+  }
+
+  function insertLeg(userId: string, accountId: string, transferId: string | null, kind: string, categoryId: string | null = null) {
+    return pool.query(
+      `INSERT INTO transactions (user_id, account_id, kind, amount_minor, effective_date, transfer_id, category_id)
+       VALUES ($1, $2, $3, 500, '2026-01-15', $4, $5)`,
+      [userId, accountId, kind, transferId, categoryId],
+    );
+  }
+
+  async function setup() {
+    const userId = await insertUser();
+    const from = await insertAccount(userId);
+    const to = await insertAccount(userId);
+    return { userId, from, to, transferId: await insertTransfer(userId, from, to) };
+  }
+
+  it("accepts a transfer with one leg in each account", async () => {
+    const { userId, from, to, transferId } = await setup();
+    await insertLeg(userId, from, transferId, "transfer_out");
+    await insertLeg(userId, to, transferId, "transfer_in");
+  });
+
+  it("refuses a transfer from an account to itself", async () => {
+    const userId = await insertUser();
+    const account = await insertAccount(userId);
+    await expect(insertTransfer(userId, account, account)).rejects.toMatchObject({ code: CHECK_VIOLATION });
+  });
+
+  it("refuses a transfer of zero", async () => {
+    const userId = await insertUser();
+    await expect(insertTransfer(userId, await insertAccount(userId), await insertAccount(userId), 0)).rejects.toMatchObject({
+      code: CHECK_VIOLATION,
+    });
+  });
+
+  it("refuses a transfer leg that points at no transfer", async () => {
+    const userId = await insertUser();
+    await expect(insertLeg(userId, await insertAccount(userId), null, "transfer_in")).rejects.toMatchObject({ code: CHECK_VIOLATION });
+  });
+
+  it("refuses an income or expense that points at a transfer", async () => {
+    const { userId, from, transferId } = await setup();
+    await expect(insertLeg(userId, from, transferId, "expense")).rejects.toMatchObject({ code: CHECK_VIOLATION });
+  });
+
+  it("refuses a transfer leg with a category", async () => {
+    const { userId, from, transferId } = await setup();
+    const { rows } = await pool.query("INSERT INTO categories (user_id, name, kind) VALUES ($1, 'Food', 'expense') RETURNING id", [userId]);
+    await expect(insertLeg(userId, from, transferId, "transfer_out", rows[0].id)).rejects.toMatchObject({ code: CHECK_VIOLATION });
+  });
+
+  it("refuses a second leg of the same kind for one transfer", async () => {
+    const { userId, from, to, transferId } = await setup();
+    await insertLeg(userId, from, transferId, "transfer_out");
+    await expect(insertLeg(userId, to, transferId, "transfer_out")).rejects.toMatchObject({ code: UNIQUE_VIOLATION });
+  });
+
+  it("refuses a second transfer with the same idempotency key for one user", async () => {
+    const { userId, from, to } = await setup();
+    await insertTransfer(userId, from, to, 500, "same");
+    await expect(insertTransfer(userId, from, to, 500, "same")).rejects.toMatchObject({ code: UNIQUE_VIOLATION });
+  });
+
+  it("refuses deleting a transfer that still has legs", async () => {
+    const { userId, from, transferId } = await setup();
+    await insertLeg(userId, from, transferId, "transfer_out");
+    await expect(pool.query("DELETE FROM transfers WHERE id = $1", [transferId])).rejects.toMatchObject({ code: RESTRICT_VIOLATION });
+  });
+});

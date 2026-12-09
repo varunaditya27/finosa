@@ -74,8 +74,8 @@ This is a conceptual diagram. A transfer is modeled as exactly two linked transa
 
 **`transfers`**
 - `id`, `user_id`, `from_account_id`, `to_account_id`
-- `amount_minor`, `currency`, `effective_date`
-- A link or constraint strategy for the two transaction legs
+- `amount_minor`, `currency`, `effective_date`, optional `description`, `idempotency_key` (unique per user), `created_at`
+- The two legs are `transactions` rows with the same `transfer_id`: one `transfer_out` in the source account and one `transfer_in` in the destination. The database refuses a transfer to the same account, an amount of zero, a leg without a transfer (and the reverse), a leg with a category, a second leg of the same kind, and deleting a transfer that still has legs. Both legs are written in one database transaction.
 
 **`categories`**
 - `id`, `user_id`, `name`, `kind` (income or expense), optional parent ID later

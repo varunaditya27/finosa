@@ -13,7 +13,7 @@ export interface Account {
 
 export type NewAccount = Pick<Account, "name" | "type" | "openingBalanceMinor" | "openingBalanceDate">;
 
-/** Opening balance plus posted income minus posted expense, counted from the opening date on. */
+/** Opening balance plus posted income and incoming transfers, minus posted expense and outgoing transfers, from the opening date on. */
 export interface Balance {
   accountId: string;
   currency: string;
@@ -61,8 +61,8 @@ export function createAccountRepository(db: PrismaClient): AccountRepository {
       _sum: { amountMinor: true },
     });
     // a kind with no rows is missing from the result, and its sum is null
-    const sumOf = (kind: "income" | "expense") => totals.find((t) => t.kind === kind)?._sum.amountMinor ?? 0n;
-    return account.openingBalanceMinor + sumOf("income") - sumOf("expense");
+    const sumOf = (kind: (typeof totals)[number]["kind"]) => totals.find((t) => t.kind === kind)?._sum.amountMinor ?? 0n;
+    return account.openingBalanceMinor + sumOf("income") + sumOf("transfer_in") - sumOf("expense") - sumOf("transfer_out");
   };
 
   return {

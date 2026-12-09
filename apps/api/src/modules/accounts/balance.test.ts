@@ -119,6 +119,61 @@ describe("GET /accounts/:id/balance", () => {
   });
 });
 
+function addTransfer(from: string, to: string, amountMinor: bigint, date: string) {
+  const base = { userId: DEV_USER_ID, amountMinor, effectiveDate: new Date(date) };
+  return db.transfer.create({
+    data: {
+      ...base,
+      fromAccountId: from,
+      toAccountId: to,
+      idempotencyKey: `t-${Math.random()}`,
+      legs: {
+        create: [
+          { ...base, accountId: from, kind: "transfer_out" },
+          { ...base, accountId: to, kind: "transfer_in" },
+        ],
+      },
+    },
+  });
+}
+
+describe("balances with transfers", () => {
+  const balanceOf = async (id: string) => ((await (await getBalance(id)).json()) as { balanceMinor: string }).balanceMinor;
+
+  it("lowers the sending account and raises the receiving one by the same amount", async () => {
+    const from = await makeAccount();
+    const to = await makeAccount();
+    await addTransfer(from.id, to.id, 250_000n, "2026-03-15");
+
+    expect(await balanceOf(from.id)).toBe("750000");
+    expect(await balanceOf(to.id)).toBe("1250000");
+  });
+
+  it("leaves the total across both accounts unchanged, next to ordinary transactions", async () => {
+    const from = await makeAccount();
+    const to = await makeAccount();
+    await addTransaction(from.id, "income", 100_000n, "2026-03-12");
+    await addTransfer(from.id, to.id, 40_000n, "2026-03-15");
+    await addTransfer(to.id, from.id, 5_000n, "2026-03-16");
+
+    expect(await balanceOf(from.id)).toBe("1065000");
+    expect(await balanceOf(to.id)).toBe("1035000");
+    expect(BigInt(await balanceOf(from.id)) + BigInt(await balanceOf(to.id))).toBe(2_100_000n);
+  });
+
+  it("counts a transfer in the as-of balance only from its day", async () => {
+    const from = await makeAccount();
+    const to = await makeAccount();
+    await addTransfer(from.id, to.id, 250_000n, "2026-03-15");
+    const on = async (id: string, date: string) =>
+      ((await (await fetch(`${server.baseUrl}/api/v1/accounts/${id}/balance?asOf=${date}`)).json()) as { balanceMinor: string }).balanceMinor;
+
+    expect(await on(from.id, "2026-03-14")).toBe("1000000");
+    expect(await on(from.id, "2026-03-15")).toBe("750000");
+    expect(await on(to.id, "2026-03-15")).toBe("1250000");
+  });
+});
+
 describe("GET /accounts/:id/balance?asOf=", () => {
   const asOf = async (id: string, date: string) => fetch(`${server.baseUrl}/api/v1/accounts/${id}/balance?asOf=${date}`);
   const balanceAt = async (id: string, date: string) => ((await (await asOf(id, date)).json()) as { balanceMinor: string }).balanceMinor;

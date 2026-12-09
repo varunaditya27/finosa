@@ -75,6 +75,9 @@ export function createTransactionService(deps: { transactions: TransactionReposi
 
       const original = await transactions.find(userId, id);
       if (!original) throw new HttpError(404, "Not Found");
+      if (original.kind === "transfer_in" || original.kind === "transfer_out") {
+        throw new HttpError(409, "Conflict", { detail: "A transfer cannot be corrected yet." });
+      }
 
       if (original.status === "posted") {
         const input: NewTransaction = {
@@ -104,6 +107,9 @@ export function createTransactionService(deps: { transactions: TransactionReposi
     async setCategory(userId: string, id: string, categoryId: string | null): Promise<Transaction> {
       const original = await transactions.find(userId, id);
       if (!original) throw new HttpError(404, "Not Found");
+      if (original.kind === "transfer_in" || original.kind === "transfer_out") {
+        throw new HttpError(409, "Conflict", { detail: "A transfer has no category." });
+      }
       if (categoryId) await checkCategory(userId, categoryId, original.kind);
 
       const updated = original.status === "posted" ? await transactions.updateCategory(userId, id, categoryId) : null;
