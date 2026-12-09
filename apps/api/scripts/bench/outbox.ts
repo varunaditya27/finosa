@@ -110,6 +110,73 @@ async function slowerThanLease() {
   return { scenario: "handler 2.5 s, lease 1 s", "times one event was handled": handledCount };
 }
 
+// From the moment an event is saved to the moment a handler starts, with the default 1 second poll.
+async function endToEndDelay() {
+  await reset();
+  const savedAt = new Map<string, number>();
+  const delays: number[] = [];
+  const worker = createOutboxWorker({
+    outbox,
+    logger,
+    handlers: { [EVENT_TYPE]: async (event) => void delays.push(Date.now() - savedAt.get(event.id)!) },
+  });
+  const stop = new AbortController();
+  const running = worker.run(stop.signal);
+  for (let i = 0; i < 25; i++) {
+    await sleep(100 + Math.random() * 800);
+    const now = Date.now();
+    const event = await db.outboxEvent.create({ data: { eventType: EVENT_TYPE, aggregateId: crypto.randomUUID(), payload: {} } });
+    savedAt.set(event.id, now);
+  }
+  while (delays.length < 25) await sleep(50);
+  stop.abort();
+  await running;
+  return { scenario: "delay with a 1 s poll, 25 events", "p50 ms": percentile(delays, 0.5), "p95 ms": percentile(delays, 0.95), "max ms": Math.max(...delays) };
+}
+
+// A million old rows deleted while claims keep running: does pruning block the worker?
+async function pruneAtVolume() {
+  await reset();
+  await db.$executeRawUnsafe("TRUNCATE processed_events");
+  await db.$executeRawUnsafe(
+    `INSERT INTO outbox_events (event_type, aggregate_id, payload, status, occurred_at)
+     SELECT '${EVENT_TYPE}', gen_random_uuid(), '{}', 'delivered', now() - interval '10 days' FROM generate_series(1, 500000)`,
+  );
+  await db.$executeRawUnsafe(
+    "INSERT INTO processed_events (consumer_name, event_id, processed_at) SELECT 'bench', gen_random_uuid(), now() - interval '10 days' FROM generate_series(1, 500000)",
+  );
+  await seed(1000);
+  await db.$executeRawUnsafe("ANALYZE outbox_events; ANALYZE processed_events");
+
+  const backlogStart = performance.now();
+  await outbox.backlog();
+  const backlogMs = performance.now() - backlogStart;
+
+  const claimTimes: number[] = [];
+  let pruning = true;
+  const claimer = (async () => {
+    while (pruning) {
+      const start = performance.now();
+      await outbox.claim(10, 30);
+      claimTimes.push(performance.now() - start);
+      await sleep(5);
+    }
+  })();
+  const pruneStart = performance.now();
+  const removed = await outbox.prune(7);
+  const pruneSeconds = (performance.now() - pruneStart) / 1000;
+  pruning = false;
+  await claimer;
+  return {
+    scenario: "prune 500k + 500k old rows",
+    "removed (outbox/inbox)": `${removed.outbox}/${removed.inbox}`,
+    "prune s": pruneSeconds.toFixed(1),
+    "backlog() ms before": backlogMs.toFixed(1),
+    "claims during prune": claimTimes.length,
+    "claim p99 ms during": percentile(claimTimes, 0.99).toFixed(1),
+  };
+}
+
 try {
   await reset();
   const latency = [await claimLatency("empty claim, empty table")];
@@ -126,7 +193,12 @@ try {
     await drain("25 ms handler", 4, 400, { handlerMs: 25 }),
     await drain("10% failures, short waits", 2, 1000, { failRate: 0.1, config: { baseDelayMs: 20, maxDelayMs: 200 } }),
   ]);
+  console.table([
+    await drain("slow handlers, batch 10, lease 1 s", 2, 40, { handlerMs: 300, config: { leaseSeconds: 1, batchSize: 10 } }),
+  ]);
   console.table([await slowerThanLease()]);
+  console.table([await endToEndDelay()]);
+  console.table([await pruneAtVolume()]);
 } finally {
   await reset();
   await db.$disconnect();
