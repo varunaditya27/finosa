@@ -101,7 +101,7 @@ Choose between tokens and server sessions in the login milestone, before any pub
 
 **Start small:** a health endpoint, structured logs with correlation IDs, a migration workflow, integration tests against PostgreSQL, one-command local setup.
 
-**When events arrive:** built so far are the outbox backlog and the age of the oldest unfinished event (logged every minute, as a warning when anything is quarantined), retry counts, and failure reasons reduced to an error class name. Not built yet: trace IDs across producers and consumers (events carry no correlation id) and alerts on stuck processing.
+**When events arrive:** built so far are the outbox backlog and the age of the oldest unfinished event (logged every minute, together with how full PostgreSQL's notification queue is, as a warning when anything is quarantined or the queue is more than half full), retry counts, and failure reasons reduced to an error class name. Not built yet: trace IDs across producers and consumers (events carry no correlation id) and alerts on stuck processing.
 
 **Deployment path:** local processes, then Docker Compose, then one hosted API and database, then an optional separate worker, then Kubernetes as a learning milestone rather than an MVP requirement.
 

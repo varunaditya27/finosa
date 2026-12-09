@@ -189,7 +189,7 @@ Answer from first principles before moving on:
 
 ## 7. Next actions
 
-1. Finish M6 on the `durable-events` branch: add the `LISTEN/NOTIFY` wake-up beside the poll, then open the pull request.
+1. Open the pull request for M6 from the `durable-events` branch.
 2. M7, first intelligence, once M6 is merged.
 3. The login milestone, before any real data or hosting.
 
