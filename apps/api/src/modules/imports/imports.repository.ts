@@ -1,3 +1,4 @@
+import { importCompleted } from "./imports.events.ts";
 import { Prisma, type PrismaClient, type TransactionKind } from "../../infrastructure/database/generated/client.ts";
 import type { ImportRow } from "./imports.csv.ts";
 
@@ -108,6 +109,13 @@ export function createImportRepository(db: PrismaClient): ImportRepository {
               sourceRow: line,
             })),
           });
+          // Same database transaction as the rows above. A commit that keeps no rows changes no totals, so it needs no event.
+          if (rows.length > 0) {
+            const event = importCompleted(userId, { id: batch.id, accountId: counts.accountId });
+            await tx.outboxEvent.create({
+              data: { id: event.eventId, eventType: event.eventType, aggregateId: event.aggregateId, payload: event },
+            });
+          }
           return toBatch(await tx.importBatch.findUniqueOrThrow({ where: { id: batch.id }, select: batchSelect }));
         });
       } catch (err) {

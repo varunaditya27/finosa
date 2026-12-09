@@ -6,6 +6,8 @@ import { createOutboxWorker } from "../../infrastructure/messaging/outbox.worker
 import { createTestLogger } from "../../testing/test-logger.ts";
 import { createAccountRepository } from "../accounts/accounts.repository.ts";
 import { createAccountService } from "../accounts/accounts.service.ts";
+import { createImportRepository } from "../imports/imports.repository.ts";
+import { createImportService } from "../imports/imports.service.ts";
 import { createTransactionRepository } from "../transactions/transactions.repository.ts";
 import { createTransactionService } from "../transactions/transactions.service.ts";
 import { monthlyTotalsHandlers } from "./monthly-totals.projector.ts";
@@ -82,6 +84,24 @@ describe("from the service through the outbox, worker and projector to the total
       { account: "other", month: "2026-12", category: "travel", total: 26000n },
     ]);
     expect(await findDifferences(db)).toEqual([]);
+    expect(await createOutboxRepository(db).backlog()).toMatchObject({ pending: 0, processing: 0, quarantined: 0 });
+  });
+
+  it("keeps the totals equal to the ledger after an import that spans two months", async () => {
+    const imports = createImportService({ imports: createImportRepository(db), accounts: createAccountService(createAccountRepository(db)) });
+    await spend("a", 1000n, "2026-11-20");
+    await drain();
+    const csv = ["date,description,amount,direction,reference", "2026-11-30,Tea,40,expense,", "2026-12-02,Cab,90,expense,", "2026-12-03,Salary,5000,income,"].join("\n");
+    await imports.commit(DEV_USER_ID, "i1", { accountId: mainId, csv, keepLines: [2, 3, 4] });
+    expect(await findDifferences(db)).not.toEqual([]);
+    await drain();
+    expect(await findDifferences(db)).toEqual([]);
+    expect((await totals()).map((r) => [r.month, r.category, r.total])).toEqual([
+      ["2026-11", "food", 1000n],
+      ["2026-11", null, 4000n],
+      ["2026-12", null, 9000n],
+      ["2026-12", null, 500000n],
+    ]);
     expect(await createOutboxRepository(db).backlog()).toMatchObject({ pending: 0, processing: 0, quarantined: 0 });
   });
 });

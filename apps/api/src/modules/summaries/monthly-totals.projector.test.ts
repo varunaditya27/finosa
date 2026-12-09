@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPrismaClient } from "../../infrastructure/database/client.ts";
 import { DEV_USER_ID, seedDatabase } from "../../infrastructure/database/seed.ts";
 import { PermanentFailure, type OutboxEvent } from "../../infrastructure/messaging/outbox.worker.ts";
-import { createMonthlyTotalsProjector, MONTHLY_TOTALS_CONSUMER } from "./monthly-totals.projector.ts";
+import { createMonthlyTotalsProjector, MONTHLY_TOTALS_CONSUMER, monthlyTotalsHandlers } from "./monthly-totals.projector.ts";
+import { IMPORT_COMPLETED } from "../imports/imports.events.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || new URL(url).pathname !== "/finosa_test") {
@@ -199,5 +200,79 @@ describe("failing half way", () => {
     expect(await db.processedEvent.count()).toBe(0);
     await handle(event);
     expect(await totals()).toMatchObject([{ total: 25000n, count: 1 }]);
+  });
+});
+
+describe("an import completing", () => {
+  const importHandler = monthlyTotalsHandlers(db)[IMPORT_COMPLETED]!;
+
+  async function importBatch(rows: { date: string; amount: bigint; account?: string }[], userId = DEV_USER_ID) {
+    const batch = await db.importBatch.create({
+      data: { userId, accountId, fileChecksum: "x", rowCount: rows.length, importedCount: rows.length, skippedCount: 0, duplicateCount: 0, failedCount: 0, idempotencyKey: crypto.randomUUID() },
+    });
+    for (const row of rows) {
+      await db.transaction.create({
+        data: { userId, accountId: row.account ?? accountId, kind: "expense", amountMinor: row.amount, effectiveDate: new Date(row.date), origin: "csv", importBatchId: batch.id },
+      });
+    }
+    return batch;
+  }
+  const completed = (batch: { id: string }, over: Record<string, unknown> = {}): OutboxEvent => {
+    const id = crypto.randomUUID();
+    return {
+      id,
+      eventType: IMPORT_COMPLETED,
+      payload: { eventId: id, schemaVersion: 1, payload: { batchId: batch.id, userId: DEV_USER_ID, accountId }, ...over },
+    };
+  };
+
+  it("rebuilds every month the batch touched, and only those", async () => {
+    await addTx({ date: "2026-10-05", amount: 111n });
+    const batch = await importBatch([{ date: "2026-11-30", amount: 400n }, { date: "2026-12-02", amount: 500n }, { date: "2026-12-09", amount: 50n }, { date: "2026-12-15", amount: 5n, account: otherAccountId }]);
+    await importHandler(completed(batch));
+    expect((await totals()).map((r) => [r.account === accountId ? "main" : "other", r.month, r.total])).toEqual([
+      ["main", "2026-11-01", 400n],
+      ["other", "2026-12-01", 5n],
+      ["main", "2026-12-01", 550n],
+    ]);
+  });
+
+  it("ends in the same state when delivered five times as when delivered once", async () => {
+    const batch = await importBatch([{ date: "2026-11-30", amount: 400n }, { date: "2026-12-02", amount: 500n }]);
+    const event = completed(batch);
+    await importHandler(event);
+    const once = await totals();
+    for (let i = 0; i < 4; i++) await importHandler(event);
+    expect(await totals()).toEqual(once);
+    expect(await db.processedEvent.count()).toBe(1);
+  });
+
+  it("stays correct and does not deadlock when overlapping batches are handled at the same time", async () => {
+    const batches = await Promise.all(
+      Array.from({ length: 6 }, (_, i) => importBatch([{ date: "2026-11-10", amount: BigInt(100 + i) }, { date: "2026-12-10", amount: BigInt(200 + i) }])),
+    );
+    await Promise.all(batches.map((b) => importHandler(completed(b))));
+    expect((await totals()).map((r) => [r.month, r.total, r.count])).toEqual([
+      ["2026-11-01", 615n, 6],
+      ["2026-12-01", 1215n, 6],
+    ]);
+  });
+
+  it.each([
+    ["a batch that does not exist", () => completed({ id: crypto.randomUUID() })],
+    ["a payload that is not valid", () => completed({ id: crypto.randomUUID() }, { payload: { batchId: "nope", userId: DEV_USER_ID } })],
+  ])("quarantines %s, and writes nothing", async (_name, make) => {
+    await expect(importHandler(make())).rejects.toBeInstanceOf(PermanentFailure);
+    expect(await totals()).toEqual([]);
+    expect(await db.processedEvent.count()).toBe(0);
+  });
+
+  it("refuses a batch that belongs to another user", async () => {
+    const other = await db.user.create({ data: {} });
+    const otherAccount = await db.account.create({ data: { userId: other.id, name: "Theirs", type: "bank", openingBalanceMinor: 0n, openingBalanceDate: new Date("2026-01-01") } });
+    const batch = await db.importBatch.create({
+      data: { userId: other.id, accountId: otherAccount.id, fileChecksum: "x", rowCount: 0, importedCount: 0, skippedCount: 0, duplicateCount: 0, failedCount: 0, idempotencyKey: "z" },
+    });
+    await expect(importHandler(completed(batch))).rejects.toBeInstanceOf(PermanentFailure);
   });
 });
