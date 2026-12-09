@@ -14,7 +14,7 @@ export interface OutboxConfig {
   backlogIntervalMs: number;
 }
 
-// Placeholder values chosen for learning, not measured. Revisit with real backlog numbers (M6 metrics).
+// Starting values, checked only on a local database (doc 05, section 15). Revisit with real traffic and network latency.
 export const DEFAULT_OUTBOX_CONFIG: OutboxConfig = {
   pollIntervalMs: 1000,
   leaseSeconds: 30,
