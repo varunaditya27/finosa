@@ -59,6 +59,19 @@ export function createOutboxRepository(db: PrismaClient) {
         WHERE id = ${id}::uuid AND status = 'processing'`;
     },
 
+    /**
+     * Deletes delivered events and inbox rows older than the retention period. Quarantined, pending and processing
+     * events stay: a person has to look at them. An inbox row is only needed while a redelivery is still possible.
+     */
+    async prune(retentionDays: number): Promise<{ outbox: number; inbox: number }> {
+      const outbox = await db.$executeRaw`
+        DELETE FROM outbox_events
+        WHERE status = 'delivered' AND occurred_at < now() - ${retentionDays}::double precision * interval '1 day'`;
+      const inbox = await db.$executeRaw`
+        DELETE FROM processed_events WHERE processed_at < now() - ${retentionDays}::double precision * interval '1 day'`;
+      return { outbox, inbox };
+    },
+
     async quarantine(id: string, errorCode: string): Promise<void> {
       await db.outboxEvent.updateMany({
         where: { id, status: "processing" },

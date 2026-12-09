@@ -37,7 +37,7 @@ afterAll(async () => {
   await db.$disconnect();
   await pool.end();
 });
-beforeEach(() => db.$executeRaw`TRUNCATE outbox_events`);
+beforeEach(() => db.$executeRaw`TRUNCATE outbox_events, processed_events`);
 
 describe("claiming events", () => {
   it("takes due pending rows, oldest first, up to the limit, and marks them processing", async () => {
@@ -191,5 +191,104 @@ describe("the worker", () => {
     await worker.runOnce();
     expect(handler).toHaveBeenCalledTimes(1);
     expect(await row(event.id)).toMatchObject({ status: "delivered", attempts: 2 });
+  });
+});
+
+const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
+
+describe("pruning old rows", () => {
+  it("deletes delivered events and inbox rows past the retention period, and nothing else", async () => {
+    const oldDelivered = await db.outboxEvent.create({
+      data: { eventType: "x", aggregateId: crypto.randomUUID(), payload: {}, status: "delivered", occurredAt: daysAgo(10) },
+    });
+    const keep = await Promise.all(
+      (["delivered", "quarantined", "pending", "processing"] as const).map((status) =>
+        db.outboxEvent.create({
+          data: { eventType: "x", aggregateId: crypto.randomUUID(), payload: {}, status, occurredAt: status === "delivered" ? daysAgo(1) : daysAgo(30) },
+        }),
+      ),
+    );
+    await db.processedEvent.create({ data: { consumerName: "c", eventId: crypto.randomUUID(), processedAt: daysAgo(10) } });
+    const recentInbox = await db.processedEvent.create({ data: { consumerName: "c", eventId: crypto.randomUUID(), processedAt: daysAgo(1) } });
+
+    expect(await outbox.prune(7)).toEqual({ outbox: 1, inbox: 1 });
+
+    expect((await db.outboxEvent.findMany()).map((r) => r.id).sort()).toEqual(keep.map((r) => r.id).sort());
+    expect(await db.outboxEvent.findUnique({ where: { id: oldDelivered.id } })).toBeNull();
+    expect((await db.processedEvent.findMany()).map((r) => r.eventId)).toEqual([recentInbox.eventId]);
+  });
+});
+
+describe("the worker loop", () => {
+  const loopConfig = { pollIntervalMs: 10 };
+  const handlerFor = (fn: OutboxHandler) => ({ "transaction.recorded.v1": fn });
+  const until = (check: () => Promise<boolean>) => vi.waitFor(async () => expect(await check()).toBe(true), { timeout: 3000, interval: 10 });
+
+  it("delivers events as they appear and stops when told to", async () => {
+    const worker = createOutboxWorker({ outbox, handlers: handlerFor(async () => {}), logger: createTestLogger().logger, config: loopConfig });
+    const stop = new AbortController();
+    const running = worker.run(stop.signal);
+    const event = await addEvent();
+    await until(async () => (await row(event.id)).status === "delivered");
+    stop.abort();
+    await running;
+  });
+
+  it("finishes the event it is working on before it stops", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let started = false;
+    const worker = createOutboxWorker({
+      outbox,
+      logger: createTestLogger().logger,
+      config: loopConfig,
+      handlers: handlerFor(async () => {
+        started = true;
+        await gate;
+      }),
+    });
+    const event = await addEvent();
+    const stop = new AbortController();
+    let finished = false;
+    const running = worker.run(stop.signal).then(() => (finished = true));
+    await until(async () => started);
+    stop.abort();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(finished).toBe(false);
+    release();
+    await running;
+    expect((await row(event.id)).status).toBe("delivered");
+  });
+
+  it("keeps going after the database fails, and logs it", async () => {
+    let failures = 1;
+    const flaky = {
+      ...outbox,
+      claim: async (limit: number, lease: number) => {
+        if (failures-- > 0) throw new Error("database is down");
+        return outbox.claim(limit, lease);
+      },
+    };
+    const logged = createTestLogger();
+    const worker = createOutboxWorker({ outbox: flaky, handlers: handlerFor(async () => {}), logger: logged.logger, config: loopConfig });
+    const event = await addEvent();
+    const stop = new AbortController();
+    const running = worker.run(stop.signal);
+    await until(async () => (await row(event.id)).status === "delivered");
+    stop.abort();
+    await running;
+    expect(logged.lines.some((l) => l.level === 50)).toBe(true);
+  });
+
+  it("prunes old rows while it runs", async () => {
+    const old = await db.outboxEvent.create({
+      data: { eventType: "x", aggregateId: crypto.randomUUID(), payload: {}, status: "delivered", occurredAt: daysAgo(10) },
+    });
+    const worker = createOutboxWorker({ outbox, handlers: {}, logger: createTestLogger().logger, config: { ...loopConfig, retentionDays: 7, pruneIntervalMs: 0 } });
+    const stop = new AbortController();
+    const running = worker.run(stop.signal);
+    await until(async () => (await db.outboxEvent.findUnique({ where: { id: old.id } })) === null);
+    stop.abort();
+    await running;
   });
 });

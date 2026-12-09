@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Logger } from "pino";
 import type { OutboxRepository } from "./outbox.repository.ts";
 
@@ -8,6 +9,8 @@ export interface OutboxConfig {
   batchSize: number;
   baseDelayMs: number;
   maxDelayMs: number;
+  retentionDays: number;
+  pruneIntervalMs: number;
 }
 
 // Placeholder values chosen for learning, not measured. Revisit with real backlog numbers (M6 metrics).
@@ -18,6 +21,8 @@ export const DEFAULT_OUTBOX_CONFIG: OutboxConfig = {
   batchSize: 10,
   baseDelayMs: 1000,
   maxDelayMs: 60_000,
+  retentionDays: 7,
+  pruneIntervalMs: 3_600_000,
 };
 
 export interface OutboxEvent {
@@ -65,12 +70,37 @@ export function createOutboxWorker(deps: {
     }
   }
 
+  /** Claims one batch and handles it one event at a time. Returns how many events it claimed. */
+  async function runOnce(): Promise<number> {
+    const claimed = await outbox.claim(config.batchSize, config.leaseSeconds);
+    for (const event of claimed) await process(event);
+    return claimed.length;
+  }
+
   return {
-    /** Claims one batch and handles it one event at a time. Returns how many events it claimed. */
-    async runOnce(): Promise<number> {
-      const claimed = await outbox.claim(config.batchSize, config.leaseSeconds);
-      for (const event of claimed) await process(event);
-      return claimed.length;
+    runOnce,
+
+    /** Polls until the signal aborts. It finishes the batch it is working on first, so no event is cut off. */
+    async run(signal: AbortSignal): Promise<void> {
+      let lastPrune = 0;
+      while (!signal.aborted) {
+        if (Date.now() - lastPrune >= config.pruneIntervalMs) {
+          lastPrune = Date.now();
+          await outbox.prune(config.retentionDays).then(
+            (removed) => removed.outbox + removed.inbox > 0 && logger.info(removed, "pruned old rows"),
+            (err) => logger.error({ err }, "pruning failed"),
+          );
+        }
+        let claimed = 0;
+        try {
+          claimed = await runOnce();
+        } catch (err) {
+          // shortcut: retries at the poll interval with no growing wait, add backoff if the database flaps.
+          logger.error({ err }, "the outbox loop failed, trying again");
+        }
+        // A full batch means more is probably waiting, so only sleep when idle or after an error.
+        if (claimed === 0) await sleep(config.pollIntervalMs, undefined, { signal }).catch(() => {});
+      }
     },
   };
 }

@@ -6,6 +6,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "dev": "tsx --env-file-if-exists=.env src/server.ts",
+    "worker": "tsx --env-file-if-exists=.env src/worker.ts",
     "bench:outbox": "tsx --env-file=.env scripts/bench/outbox.ts",
     "db:generate": "node --env-file=.env ../../node_modules/prisma/build/index.js generate",
     "db:migrate": "node --env-file=.env ../../node_modules/prisma/build/index.js migrate dev",
