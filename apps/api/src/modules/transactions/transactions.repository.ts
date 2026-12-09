@@ -5,6 +5,7 @@ import {
   type TransactionKind,
   type TransactionStatus,
 } from "../../infrastructure/database/generated/client.ts";
+import { transactionRecorded } from "./transactions.events.ts";
 
 export interface Transaction {
   id: string;
@@ -111,10 +112,18 @@ export function createTransactionRepository(db: PrismaClient): TransactionReposi
   return {
     async create(userId, idempotencyKey, input) {
       try {
-        const row = await db.transaction.create({
-          data: { ...input, userId, idempotencyKey, effectiveDate: new Date(input.effectiveDate) },
+        return await db.$transaction(async (tx) => {
+          const row = await tx.transaction.create({
+            data: { ...input, userId, idempotencyKey, effectiveDate: new Date(input.effectiveDate) },
+          });
+          const created = toTransaction(row);
+          const event = transactionRecorded(userId, created);
+          // Same database transaction as the row above: both are saved or neither is.
+          await tx.outboxEvent.create({
+            data: { id: event.eventId, eventType: event.eventType, aggregateId: created.id, payload: event },
+          });
+          return created;
         });
-        return toTransaction(row);
       } catch (err) {
         if (isKeyTaken(err)) return null;
         throw err;

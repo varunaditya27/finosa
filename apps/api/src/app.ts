@@ -1,7 +1,6 @@
 import type { RequestListener } from "node:http";
 import type { Logger } from "pino";
 import type { PrismaClient } from "./infrastructure/database/generated/client.ts";
-import { createEventBus } from "./infrastructure/events/event-bus.ts";
 import { withRequestHandling } from "./infrastructure/http/pipeline.ts";
 import { createRouter, type Route } from "./infrastructure/http/router.ts";
 import { createAccountRepository } from "./modules/accounts/accounts.repository.ts";
@@ -9,7 +8,6 @@ import { createAccountRoutes } from "./modules/accounts/accounts.routes.ts";
 import { createAccountService } from "./modules/accounts/accounts.service.ts";
 import { createCategoryRepository } from "./modules/categories/categories.repository.ts";
 import { createCategoryRoutes } from "./modules/categories/categories.routes.ts";
-import { createRecordedAudit } from "./modules/transactions/transactions.audit.ts";
 import { createTransactionRepository } from "./modules/transactions/transactions.repository.ts";
 import { createImportRepository } from "./modules/imports/imports.repository.ts";
 import { createImportRoutes } from "./modules/imports/imports.routes.ts";
@@ -29,12 +27,9 @@ const underApiPrefix = (routes: Route[]): Route[] => routes.map((r) => ({ ...r, 
 
 export function createApp({ logger, db }: { logger: Logger; db: PrismaClient }): RequestListener {
   const accountService = createAccountService(createAccountRepository(db));
-  const events = createEventBus(logger);
-  createRecordedAudit(events, logger);
   const transactionService = createTransactionService({
     transactions: createTransactionRepository(db),
     accounts: accountService,
-    events,
   });
   const summaryService = createSummaryService({ summaries: createSummaryRepository(db), accounts: accountService });
   const importService = createImportService({ imports: createImportRepository(db), accounts: accountService });

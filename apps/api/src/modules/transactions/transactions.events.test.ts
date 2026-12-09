@@ -1,13 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createEventBus, type EventBus } from "../../infrastructure/events/event-bus.ts";
-import { createTestLogger } from "../../testing/test-logger.ts";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createPrismaClient } from "../../infrastructure/database/client.ts";
 import { DEV_USER_ID, seedDatabase } from "../../infrastructure/database/seed.ts";
 import { createAccountRepository } from "../accounts/accounts.repository.ts";
 import { createAccountService } from "../accounts/accounts.service.ts";
 import { createTransactionRepository } from "./transactions.repository.ts";
 import { createTransactionService } from "./transactions.service.ts";
-import { TRANSACTION_RECORDED, type TransactionRecordedV1 } from "./transactions.events.ts";
+import { TRANSACTION_RECORDED } from "./transactions.events.ts";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || new URL(url).pathname !== "/finosa_test") {
@@ -15,13 +13,13 @@ if (!url || new URL(url).pathname !== "/finosa_test") {
 }
 
 const db = createPrismaClient(url);
-const accounts = createAccountService(createAccountRepository(db));
 let accountId: string;
-let events: EventBus;
-let logged: ReturnType<typeof createTestLogger>;
-let seen: TransactionRecordedV1[];
 
-const service = () => createTransactionService({ transactions: createTransactionRepository(db), accounts, events });
+const service = () =>
+  createTransactionService({
+    transactions: createTransactionRepository(db),
+    accounts: createAccountService(createAccountRepository(db)),
+  });
 const input = (over = {}) => ({
   accountId,
   kind: "expense" as const,
@@ -35,69 +33,71 @@ const input = (over = {}) => ({
 beforeAll(() => db.$connect());
 afterAll(() => db.$disconnect());
 beforeEach(async () => {
-  await db.$executeRaw`TRUNCATE users CASCADE`;
+  await db.$executeRaw`TRUNCATE users, outbox_events CASCADE`;
   await seedDatabase(db);
   accountId = (
     await db.account.create({
       data: { userId: DEV_USER_ID, name: "Main", type: "bank", openingBalanceMinor: 0n, openingBalanceDate: new Date("2026-01-01") },
     })
   ).id;
-  logged = createTestLogger();
-  events = createEventBus(logged.logger);
-  seen = [];
-  events.subscribe(TRANSACTION_RECORDED, (e: TransactionRecordedV1) => void seen.push(e));
 });
 
-describe("transaction.recorded.v1", () => {
-  it("is published once after a successful record, with ids only", async () => {
+describe("recording a transaction writes an outbox row", () => {
+  it("saves one pending row beside the transaction, carrying ids only", async () => {
     const created = await service().record(DEV_USER_ID, "k1", input());
-    expect(seen).toHaveLength(1);
-    expect(seen[0]).toMatchObject({
+    const rows = await db.outboxEvent.findMany();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      eventType: TRANSACTION_RECORDED,
+      aggregateId: created.id,
+      status: "pending",
+      attempts: 0,
+    });
+    expect(rows[0]!.payload).toMatchObject({
+      eventId: rows[0]!.id,
       eventType: TRANSACTION_RECORDED,
       schemaVersion: 1,
       aggregateId: created.id,
       payload: { transactionId: created.id, userId: DEV_USER_ID, accountId },
     });
-    expect(Object.keys(seen[0]!.payload).sort()).toEqual(["accountId", "transactionId", "userId"]);
+    expect(Object.keys((rows[0]!.payload as { payload: object }).payload).sort()).toEqual([
+      "accountId",
+      "transactionId",
+      "userId",
+    ]);
   });
 
-  it("is not published again when the same request is replayed", async () => {
+  it("writes no second row when the same request is replayed", async () => {
     await service().record(DEV_USER_ID, "k1", input());
     await service().record(DEV_USER_ID, "k1", input());
-    expect(seen).toHaveLength(1);
+    expect(await db.outboxEvent.count()).toBe(1);
   });
 
-  it("is not published when validation fails", async () => {
-    await expect(service().record(DEV_USER_ID, "k1", input({ accountId: "00000000-0000-7000-8000-0000000000ff" }))).rejects.toThrow();
-    expect(seen).toHaveLength(0);
+  it("writes no row when validation fails", async () => {
+    await expect(
+      service().record(DEV_USER_ID, "k1", input({ accountId: "00000000-0000-7000-8000-0000000000ff" })),
+    ).rejects.toThrow();
+    expect(await db.outboxEvent.count()).toBe(0);
   });
 
-  it("does not fail the request when a listener throws", async () => {
-    events.subscribe(TRANSACTION_RECORDED, () => {
-      throw new Error("listener broke");
-    });
-    const created = await service().record(DEV_USER_ID, "k1", input());
-    expect(created.id).toBeTruthy();
+  it("writes one row when several requests with the same key race", async () => {
+    const results = await Promise.all(Array.from({ length: 6 }, () => service().record(DEV_USER_ID, "k1", input())));
+    expect(new Set(results.map((r) => r.id)).size).toBe(1);
     expect(await db.transaction.count()).toBe(1);
-    expect(logged.lines.some((l) => l.msg === "an event listener failed")).toBe(true);
+    expect(await db.outboxEvent.count()).toBe(1);
   });
 
-  it("still runs the listeners after one that throws", async () => {
-    events.subscribe(TRANSACTION_RECORDED, () => {
-      throw new Error("listener broke");
-    });
-    const later: string[] = [];
-    events.subscribe(TRANSACTION_RECORDED, (e: TransactionRecordedV1) => void later.push(e.eventId));
-    await service().record(DEV_USER_ID, "k1", input());
-    expect(later).toHaveLength(1);
-  });
-
-  it("does not fail the request or the process when an async listener rejects", async () => {
-    events.subscribe(TRANSACTION_RECORDED, async () => {
-      throw new Error("async listener broke");
-    });
-    const created = await service().record(DEV_USER_ID, "k1", input());
-    expect(created.id).toBeTruthy();
-    await vi.waitFor(() => expect(logged.lines.some((l) => l.msg === "an event listener failed")).toBe(true));
+  it("saves neither the transaction nor an event when the outbox insert fails", async () => {
+    await db.$executeRawUnsafe(`
+      CREATE FUNCTION fail_outbox() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'outbox down'; END $$;
+      CREATE TRIGGER fail_outbox BEFORE INSERT ON outbox_events FOR EACH ROW EXECUTE FUNCTION fail_outbox();
+    `);
+    try {
+      await expect(service().record(DEV_USER_ID, "k1", input())).rejects.toThrow();
+    } finally {
+      await db.$executeRawUnsafe("DROP TRIGGER fail_outbox ON outbox_events; DROP FUNCTION fail_outbox();");
+    }
+    expect(await db.transaction.count()).toBe(0);
+    expect(await db.outboxEvent.count()).toBe(0);
   });
 });

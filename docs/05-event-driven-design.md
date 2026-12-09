@@ -171,6 +171,8 @@ Current recommendation: neither on day one. Use a PostgreSQL outbox and worker f
 
 ## 14. Built in M5
 
+The in-memory bus described here was removed in M6, when `record()` started writing an outbox row instead. It is kept as the record of what M5 taught.
+
 `transactions.service.ts` publishes `transaction.recorded.v1` after `record()` saves a new row. A replay of the same idempotency key, a failed validation and a failed save publish nothing. Corrections, transfers and imports publish nothing yet.
 
 `infrastructure/events/event-bus.ts` wraps Node's `EventEmitter`. Listeners run in the caller's request, in registration order, and `emit()` stops at the first one that throws. An unguarded listener could therefore fail a request whose money is already saved, and could stop later listeners from running. An async listener that rejects would be an unhandled rejection. The bus guards each listener on its own, so a sync throw or an async rejection is logged (error and event type only) and the others still run. One subscriber, `transactions.audit.ts`, counts recorded transactions per user, skips an event id it has already seen and logs ids only.
