@@ -98,13 +98,15 @@ Then add event-based reactions, first in process for learning, then durable. Int
 
 **Exit:** crash, retry and replay drills pass without corrupting financial totals.
 
-### M7. First useful intelligence
+### M7. First useful intelligence (in progress)
 
 **Deliverables**
 - A rule-based categorization suggestion or recurring-transaction detector.
 - Human review and correction, with confidence and justification recorded.
 - Tests on synthetic labeled examples and a basic quality measure.
 - The Python ML service in `ml/`, called by the worker after `transaction.recorded.v1` (needs M6). Design in [AI and ML Design](07-ai-ml-design.md).
+
+**Built so far (branch `intelligence`):** the rule-based category suggestion, the suggestions table, a worker consumer for `transaction.recorded.v1` and `import.completed.v1`, and the API routes to list, accept, correct and dismiss. Details in [AI and ML Design](07-ai-ml-design.md), section 11. **Not built:** the repeating-payment detector, the Python service, and the screen in the app (held back until the app has run on a phone against the real backend).
 
 **Learn:** separating probabilistic inference from deterministic financial computation, event-triggered processing, measuring quality.
 
@@ -189,7 +191,7 @@ Answer from first principles before moving on:
 
 ## 7. Next actions
 
-1. M7, first intelligence. M6 is merged (PR 7).
+1. M7, first intelligence. M6 is merged (PR 7). The category suggestion is built on branch `intelligence`; the repeating-payment detector and the Python service are next.
 2. The login milestone, before any real data or hosting.
 
 ## 8. Known gaps

@@ -46,10 +46,10 @@ Correctness checks, authorization and the core database write stay inside the co
 
 | Event | Written when | Consumer | Status |
 |---|---|---|---|
-| `transaction.recorded.v1` | A new posted transaction is saved, including the replacement made by a correction | Monthly totals | Built |
+| `transaction.recorded.v1` | A new posted transaction is saved, including the replacement made by a correction | Monthly totals, category suggestions | Built |
 | `transaction.voided.v1` | A correction voids the original | Monthly totals | Built |
 | `category.changed.v1` | A posted transaction's category is set | Monthly totals | Built |
-| `import.completed.v1` | An import batch that kept at least one row is committed | Monthly totals | Built: one event per batch, so a large import rebuilds each month once |
+| `import.completed.v1` | An import batch that kept at least one row is committed | Monthly totals, category suggestions | Built: one event per batch, so a large import rebuilds each month once |
 | `recurring.detected.v1` | A detector confirms a candidate | Notifications | Later |
 | `budget.threshold-crossed.v1` | An evaluator detects a crossing | Alerting | Later |
 
@@ -158,7 +158,7 @@ Current recommendation: neither on day one. Use a PostgreSQL outbox and worker f
 
 ## 12. Folder boundaries
 
-In the code, event contracts are in `modules/transactions/transactions.events.ts`, the outbox code is in `infrastructure/messaging/`, the consumer is in `modules/summaries/`, and the worker is a second entry file, `apps/api/src/worker.ts`, not a separate `apps/worker` package.
+In the code, event contracts are in `modules/transactions/transactions.events.ts`, the outbox code is in `infrastructure/messaging/`, the monthly-totals consumer is in `modules/summaries/`, the category-suggestions consumer is in `modules/suggestions/`, and the worker is a second entry file, `apps/api/src/worker.ts`, not a separate `apps/worker` package.
 
 <p align="center">
   <img src="diagrams/event-code-layout.svg" alt="Folders that hold event code: the transactions module defines events, the summaries module holds the consumer, the messaging folder holds the outbox claim and worker loop, and worker.ts starts the worker." width="100%">
@@ -230,3 +230,11 @@ The decision is recorded in [ADR 0005](adr/0005-transactional-outbox.md). This s
 **Wake-up measured (2026-12-09).** In the benchmark, the wait from saving an event to its handler starting was a median of 540 ms (95th percentile 919 ms, max 931 ms) with the poll alone and 6 ms (7 ms, 17 ms) with the listener. With the real API and worker, 10 spaced transactions waited 4 to 15 ms before being claimed (median 5 ms). After the listener's connection was killed from inside PostgreSQL it was back within seconds, and the next transaction was claimed 26 ms after the request was sent. The multi-process drill passed again with a listener in every worker, including a hard kill of one. Every worker hears every signal, so under load workers claim many small batches instead of fewer full ones (about 800 claims per worker against about 100), with throughput unchanged.
 
 Still to build: nothing in M6. M8 compares RabbitMQ and Kafka (ADR 0006).
+
+## 16. Built in M7: a second consumer
+
+**One handler per event type.** The worker looks up a single handler for each event type, and `transaction.recorded.v1` already had one. `combineHandlers` (`infrastructure/messaging/combine-handlers.ts`) joins the consumers of one type into one handler that runs them in order: monthly totals first, then category suggestions. Each consumer has its own name in `processed_events`. If the second one fails, the event is retried, the first finds its inbox row and skips, and only the failed one runs again. Totals therefore never wait for a suggestion on the first attempt.
+
+**The limit.** A consumer that keeps failing holds the event back from every consumer after it, and the event is quarantined for all of them once its attempts run out. Giving each consumer its own progress through the outbox, as Kafka does with consumer groups, would remove this. It means a schema change and a rewrite of the claim logic measured in M6, so it is deferred to M8 and ADR 0006 (not written yet), where the transports are compared.
+
+**Check by hand (2026-12-10).** With the real API and worker as separate processes, three expenses were recorded over HTTP. Two got pending suggestions and one, with text no rule knows, got none. Accepting one and correcting the other moved their amounts into the right category totals through `category.changed.v1`. A second accept answered 409. All five events were delivered and neither log held a warning or an error.

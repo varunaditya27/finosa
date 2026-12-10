@@ -2,7 +2,7 @@
 
 # AI and ML Design
 
-Status: decisions recorded; no AI or ML code exists yet. The backend foundation (roadmap M1 to M4) is built, and AI work starts once the worker (M6) is finished.
+Status: decisions recorded. The first slice is built (roadmap M7): category suggestions from fixed rules, stored apart from the ledger and reviewed through the API. The Python service, repeating-payment detection and the app screen are not built.
 
 </div>
 
@@ -75,3 +75,21 @@ One shared client in front of the language model, with two interchangeable back 
 - The small language model, its runtime, and the forecasting library.
 - Whether hosted models ever see real data.
 - The shape of the frequent-transaction shortcut buttons.
+
+## 11. Built in M7: category suggestions from rules
+
+**Where it runs.** In the worker, in TypeScript, behind `suggestCategory(input)` (`modules/suggestions/suggestions.rules.ts`). The Python service is not used yet: the rules came first so the whole path (event, stored suggestion, review, quality measure) could be proved before a second runtime was added. The function takes the kind, merchant and description and returns `{ categoryName, confidence, reason, model, modelVersion }` or `null`. It names a category, not an id, because ids differ per user; the consumer finds that user's category of the same name and kind and makes no suggestion if there is none.
+
+**The rules.** A keyword list per default category, matched as whole words in lower-cased text, so `ola` does not match inside `COCA COLA`. The longest keyword wins (`uber eats` beats `uber`), and the category must fit the kind (a word like `salary` on an expense gives nothing). A merchant match has confidence 0.9 and a description-only match 0.6. Those two numbers are placeholders, not measured. Text the rules do not know gets no suggestion. Text glued together, such as `SWIGGYBLR`, is missed.
+
+**What triggers it.** A second consumer, `category-suggestions`, handles `transaction.recorded.v1` for one transaction and `import.completed.v1` for every row of the batch, because an import writes one event for the whole batch. It looks only at posted income and expense rows with no category and no suggestion yet. See [Event-Driven Design](05-event-driven-design.md), section 16, for how two consumers share one event type.
+
+**Storage.** One row per transaction in `category_suggestions`: the suggested category, confidence, reason, model and model version, a status (`pending`, `accepted`, `corrected`, `dismissed`), the category the user chose when correcting, and when it was resolved. The original guess is never overwritten, so a model's guess and the user's answer can be compared later. Nothing in `transactions` or `monthly_totals` points at this table, so a suggestion cannot change a total. Database checks keep confidence between 0 and 1, a pending row unresolved, and a corrected row tied to a chosen category.
+
+**Review through the API.** `GET /suggestions` lists up to 100 pending suggestions, newest transaction first, with the transaction's amount, date and text. A suggestion whose transaction was categorized by hand or voided is hidden, not deleted. `POST /suggestions/:id/accept`, `/correct` (with the category the user wants) and `/dismiss` resolve one. Accept and correct set the category through the same code and event as a manual change, in the same database transaction as the status change, so the totals update through the existing path. A second action on a resolved suggestion, or on a transaction changed since, answers 409 and changes nothing. A correction to a category of the wrong kind answers 422.
+
+**Concurrency.** The status change is a claim that only one caller can win, so a double tap applies once. The transaction row is locked before it is checked, so a category the user sets by hand at the same moment is never overwritten. Both are tested with simultaneous requests. PostgreSQL's behavior is described in its [explicit locking](https://www.postgresql.org/docs/current/explicit-locking.html) and [transaction isolation](https://www.postgresql.org/docs/current/transaction-iso.html) pages.
+
+**Quality so far.** 34 made-up transactions, 29 with the right category and 5 that should get no suggestion. On them the rules are right every time they speak and speak every time they should. The same person wrote the rules and the examples, so this only guards against breaking the rules later and says nothing about real statements. The planned measure, the share of suggestions accepted unchanged, can be computed from the table, but no report for it exists.
+
+**Not built.** The Python service, repeating-payment detection, and the screen in the app. Transfers get no suggestion.

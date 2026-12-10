@@ -55,6 +55,11 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 | **Retraining** | Rebuilding a model from all examples so far, then testing it before it replaces the old one. |
 | **Held-back test set** | Examples kept out of training, used only to score a model honestly. |
 | **SLM** | Small language model: a compact chat-style AI that can run on one machine. |
+| **Suggestion** | A guess the system makes for the user to review, such as "this 342 rupee payment to SWIGGY is probably Food". It is stored apart from the real transaction and changes no total until the user accepts it. |
+| **Precision and coverage** | Two ways to score a suggester. Precision is how often a suggestion is right when one is made. Coverage is how often one is made when it should be. A suggester that guesses rarely can have high precision and low coverage. |
+| **Row lock** | A hold a database puts on one row so that others who want to change it wait their turn. `SELECT ... FOR UPDATE` takes it. Used so that accepting a suggestion cannot overwrite a category the user set a moment earlier. |
+| **Claim** | Changing a row from "pending" to something else with a condition that only one caller can satisfy, so that of two simultaneous taps only one counts. |
+| **Fan-out** | One event reaching several consumers, such as a recorded transaction updating totals and also getting a suggestion. |
 | **Type stripping** | Node removing TypeScript type labels at run time so a `.ts` file runs directly. It does not check types. |
 | **Typeface** | A named design of letters and digits, such as Petrona or Familjen Grotesk. In everyday speech, "font". |
 | **Tabular numerals** | Digits that all take the same width, so figures in a column line up (1,111.11 sits exactly above 8,888.88). Without them, a narrow "1" shifts the digits beside it. |
@@ -64,3 +69,4 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 - Transactional outbox: [microservices.io](https://microservices.io/patterns/data/transactional-outbox)
 - Idempotency keys: [Stripe API docs](https://docs.stripe.com/api/idempotent_requests)
 - ADRs: [adr.github.io](https://adr.github.io)
+- Row locks and what a waiting update sees: [PostgreSQL explicit locking](https://www.postgresql.org/docs/current/explicit-locking.html) and [transaction isolation](https://www.postgresql.org/docs/current/transaction-iso.html)

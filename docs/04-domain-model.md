@@ -88,6 +88,11 @@ The schema in `apps/api/prisma/schema.prisma` is the exact version of what follo
 - Counts: rows in the file, imported, skipped (new rows the user left out), duplicates (flagged rows left out), failed (rows with errors). Every row is counted once, so the four outcome counts add up to the row count.
 - A batch is written together with its transactions or not at all, so it has no state column.
 
+**`category_suggestions`**
+- `id`, `user_id`, `transaction_id` (unique: one suggestion per transaction), `category_id` (the model's guess), `confidence` (0 to 1), `reason`, `model`, `model_version`.
+- `status` (pending, accepted, corrected or dismissed), `chosen_category_id` (set only when corrected), `created_at`, `resolved_at` (set exactly when the status is not pending).
+- A suggestion is a guess, not a fact: no ledger table or total refers to it. See [AI and ML Design](07-ai-ml-design.md), section 11.
+
 Event delivery adds three tables (see [Event-Driven Design](05-event-driven-design.md) and [ADR 0005](adr/0005-transactional-outbox.md)): `outbox_events` (the events waiting to be delivered), `processed_events` (which events each consumer has handled) and `monthly_totals` (monthly income and expense per account and category, rebuilt from the ledger and never the source of truth).
 
 ## 6. Balances and reports
@@ -148,6 +153,7 @@ Design targets:
 - Unique `(user_id, idempotency_key)` where applicable.
 - An index on `(user_id, account_id, effective_date DESC, id)` for transaction queries.
 - `outbox_events` is indexed on `(status, available_at)`, the filter the worker's claim uses. `monthly_totals` is unique per user, account, month, category and kind, and treats a missing category as one value, so an uncategorized row cannot repeat. `CHECK` rules for both are hand-written in the migration.
+- `category_suggestions` is unique per transaction and indexed on `(user_id, status)`. Hand-written `CHECK` rules keep confidence between 0 and 1, tie `resolved_at` to a non-pending status, and tie `chosen_category_id` to the corrected status.
 - Category and import-batch indexes based on real query plans.
 - Suitable transaction isolation for transfer legs and import commits.
 
