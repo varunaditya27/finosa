@@ -57,6 +57,21 @@ enum SuggestionStatus {
   @@map("suggestion_status")
 }
 
+enum Frequency {
+  weekly
+  monthly
+
+  @@map("frequency")
+}
+
+enum CandidateStatus {
+  pending
+  confirmed
+  dismissed
+
+  @@map("candidate_status")
+}
+
 enum TransactionOrigin {
   manual
   csv
@@ -76,6 +91,7 @@ model User {
   transfers     Transfer[]
   monthlyTotals MonthlyTotal[]
   suggestions   CategorySuggestion[]
+  recurring     RecurringCandidate[]
 
   @@map("users")
 }
@@ -263,4 +279,31 @@ model CategorySuggestion {
 
   @@index([userId, status])
   @@map("category_suggestions")
+}
+
+model RecurringCandidate {
+  id                 String          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId             String          @map("user_id") @db.Uuid
+  kind               TransactionKind
+  payeeKey           String          @map("payee_key")
+  label              String
+  frequency          Frequency
+  typicalAmountMinor BigInt          @map("typical_amount_minor")
+  lastDate           DateTime        @map("last_date") @db.Date
+  nextExpectedDate   DateTime        @map("next_expected_date") @db.Date
+  occurrences        Int
+  confidence         Float
+  reason             String
+  model              String
+  modelVersion       String          @map("model_version")
+  status             CandidateStatus @default(pending)
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt          DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+  resolvedAt         DateTime?       @map("resolved_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, kind, payeeKey])
+  @@index([userId, status])
+  @@map("recurring_candidates")
 }
