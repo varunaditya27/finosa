@@ -1,6 +1,6 @@
 // Scale benchmark for the M7 features. Run: npm run bench:scale -- <phase> [options]
 // Needs the throwaway database (scripts/bench/scale-db.sh start) filled by npm run bench:scale:seed.
-// Phases: sizes | lookups | rekey | lists | load | paced | wait | import
+// Phases: sizes | lookups | rekey | convert | rulechange | lists | load | paced | wait | import
 // Every number is from one laptop with a local database, invented data and no network latency (doc 05, section 18).
 import { readFileSync } from "node:fs";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -10,6 +10,7 @@ import { createAccountRepository } from "../../src/modules/accounts/accounts.rep
 import { createAccountService } from "../../src/modules/accounts/accounts.service.ts";
 import { createImportRepository } from "../../src/modules/imports/imports.repository.ts";
 import { createImportService } from "../../src/modules/imports/imports.service.ts";
+import { backfillPayeeKey } from "../../src/modules/recurring/backfill-payee-key.ts";
 import { paymentsOfPayee } from "../../src/modules/recurring/recurring.consumer.ts";
 import { createRecurringRepository } from "../../src/modules/recurring/recurring.repository.ts";
 import { createSuggestionRepository } from "../../src/modules/suggestions/suggestions.repository.ts";
@@ -128,6 +129,69 @@ async function rekey() {
   ]));
   console.table(rows);
   await probe.end();
+}
+
+const migration = (name: string) => readFileSync(new URL(`../../prisma/migrations/${name}/migration.sql`, import.meta.url), "utf8");
+
+/** Runs one read and one write 1 s into a long statement and reports how long each waited. */
+async function probedStatement(statement: string) {
+  const probe = createPool(2);
+  const start = now();
+  const running = pool.query(statement);
+  await sleep(1000);
+  const waits: Record<string, string> = {};
+  for (const [name, q] of [["read", "SELECT id FROM transactions LIMIT 1"], ["write", "UPDATE transactions SET amount_minor = amount_minor WHERE id = (SELECT id FROM transactions LIMIT 1)"]] as const) {
+    const t = now();
+    await probe.query(q);
+    waits[name] = `${((now() - t) / 1000).toFixed(2)} s`;
+  }
+  await running;
+  await probe.end();
+  return { took: `${((now() - start) / 1000).toFixed(1)} s`, waits };
+}
+
+async function convert() {
+  console.log("payee_key becomes a plain column with a trigger:", await probedStatement(migration("20261210150000_payee_key_plain_column")));
+}
+
+async function rulechange() {
+  const original = /CREATE FUNCTION clean_payee[\s\S]*?\$\$;/.exec(migration("20261210130000_add_payee_key"))?.[0];
+  if (!original || !original.includes("|kochi)")) throw new Error("could not find clean_payee in the migration");
+  const changed = original.replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION").replace("|kochi)", "|kochi|india|postpaid|tiffin|wash)");
+  const size = async () => (await pool.query("SELECT pg_size_pretty(pg_relation_size('transactions')) AS t, pg_size_pretty(pg_relation_size('transactions_payee_key_idx')) AS i")).rows[0];
+  console.log("before:", await size());
+  let t = now();
+  await pool.query(changed);
+  console.log(`replace clean_payee: ${((now() - t) / 1000).toFixed(2)} s`);
+  t = now();
+  const stale = (await pool.query("SELECT count(*) AS n FROM transactions WHERE payee_key IS DISTINCT FROM payee_key_of(kind, merchant, description)")).rows[0]!.n;
+  console.log(`rows whose key the new rule changes: ${stale} (counting them took ${((now() - t) / 1000).toFixed(1)} s, a full scan)`);
+
+  // Readers and writers keep going while the backfill runs: the payee lookup, and an edit to a random row.
+  const ids = (await pool.query<{ id: string; user_id: string; payee_key: string }>("SELECT id, user_id, payee_key FROM transactions TABLESAMPLE SYSTEM (0.05) WHERE payee_key IS NOT NULL AND kind = 'expense' LIMIT 20000")).rows;
+  const reads: number[] = [], writes: number[] = [];
+  let running = true;
+  const worker = async (write: boolean) => {
+    while (running) {
+      const r = ids[Math.floor(Math.random() * ids.length)]!;
+      const began = now();
+      if (write) await pool.query("UPDATE transactions SET description = description WHERE id = $1", [r.id]);
+      else await paymentsOfPayee(db, r.user_id, { kind: "expense", payeeKey: r.payee_key });
+      (write ? writes : reads).push(now() - began);
+      await sleep(5);
+    }
+  };
+  const probes = Promise.all([worker(true), worker(true), worker(false), worker(false)]);
+  t = now();
+  let batches = 0;
+  const changedRows = await backfillPayeeKey(db, { batchSize: Number(flag("batch", "5000")), onBatch: () => { if (++batches % 200 === 0) console.log(`  ${batches} batches, ${Math.round((now() - t) / 1000)} s`); } });
+  const took = (now() - t) / 1000;
+  running = false;
+  await probes;
+  console.log(`backfill: ${changedRows} rows changed in ${took.toFixed(0)} s (${batches} batches of ${flag("batch", "5000")})`);
+  console.table([stats("edit one transaction during the backfill", writes, took * 1000), stats("payee lookup during the backfill", reads, took * 1000)]);
+  console.log("after:", await size());
+  console.log("stale rows left:", (await pool.query("SELECT count(*) AS n FROM transactions WHERE payee_key IS DISTINCT FROM payee_key_of(kind, merchant, description)")).rows[0]!.n);
 }
 
 async function lists() {
@@ -276,12 +340,14 @@ try {
   if (phase === "sizes") await sizes();
   else if (phase === "lookups") await lookups();
   else if (phase === "rekey") await rekey();
+  else if (phase === "convert") await convert();
+  else if (phase === "rulechange") await rulechange();
   else if (phase === "lists") await lists();
   else if (phase === "load") await record(Number(flag("events", "50000")), Number(flag("concurrency", "16")));
   else if (phase === "paced") await wait(await record(Number(flag("rate", "50")) * Number(flag("seconds", "60")), 16, Number(flag("rate", "50"))));
   else if (phase === "wait") await wait(new Date(flag("since", "1970-01-01")));
   else if (phase === "import") await importPhase();
-  else console.log("usage: npm run bench:scale -- sizes | lookups | rekey | lists | load [--events N] | paced [--rate R --seconds S] | wait --since ISO | import");
+  else console.log("usage: npm run bench:scale -- sizes | lookups | rekey | convert | rulechange [--batch N] | lists | load [--events N] | paced [--rate R --seconds S] | wait --since ISO | import");
 } finally {
   await db.$disconnect();
   await pool.end();

@@ -60,6 +60,13 @@ describe("transactions.payee_key", () => {
     expect(await key((await add("income", "ACME PAYROLL DEC")).id)).toBe("acme payroll dec");
   });
 
+  it("ignores a key written on insert and computes its own", async () => {
+    const tx = await db.transaction.create({
+      data: { userId: DEV_USER_ID, accountId, kind: "expense", amountMinor: 100n, effectiveDate: new Date("2026-12-01"), description: "NETFLIX COM 4421", payeeKey: "forged" },
+    });
+    expect(await key(tx.id)).toBe("netflix com");
+  });
+
   it("is empty when there is no usable text", async () => {
     expect(await key((await add("expense", null)).id)).toBeNull();
   });

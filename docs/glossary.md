@@ -35,7 +35,7 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 | **Inbox table** | A table where a consumer notes which event ids it has handled, so a repeated event is skipped. It is written in the same database transaction as the work. In FinOSA it is `processed_events`. |
 | **Row lock and `SKIP LOCKED`** | A row lock reserves a database row while one transaction uses it. `SKIP LOCKED` lets a second worker pass over reserved rows instead of waiting, so two workers never take the same event. See the [PostgreSQL SELECT reference](https://www.postgresql.org/docs/current/sql-select.html). |
 | **Advisory lock** | A lock whose meaning the program chooses, held by PostgreSQL until the transaction ends. FinOSA locks "this user, this account, this month" so two workers do not rebuild the same month at once. The database does not enforce it: only code that asks for the lock is held back. See [Explicit Locking](https://www.postgresql.org/docs/current/explicit-locking.html). |
-| **Database trigger** | A rule stored in the database that runs by itself when a row is inserted, changed or deleted. FinOSA uses one to send the wake-up signal whenever outbox rows are committed. It lives in hand-written migration SQL. |
+| **Database trigger** | A rule stored in the database that runs by itself when a row is inserted, changed or deleted. FinOSA uses one to send the wake-up signal whenever outbox rows are committed, and one to keep each transaction's payee key up to date. It lives in hand-written migration SQL. |
 | **Backlog** | The events waiting in the outbox. Its size, and the age of the oldest one, show whether the worker keeps up. |
 | **Rebuild (replay)** | Clearing a derived table and computing it again from the ledger. It never re-runs the original money writes. |
 | **Retention** | How long old records are kept before they are deleted. FinOSA deletes delivered events after 7 days. |
@@ -62,7 +62,7 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 | **Fan-out** | One event reaching several consumers, such as a recorded transaction updating totals and also getting a suggestion. |
 | **Payee** | Whoever the money goes to or comes from, such as a shop, a landlord or an employer. |
 | **Payee key** | A payee's name boiled down so the same payee always looks the same: `NETFLIX COM 4421 MUMBAI` and `Netflix.com 7710` both become `netflix com`. Used to group payments. |
-| **Generated column** | A column the database fills in by itself from other columns of the same row. Code cannot write to it, so it cannot be wrong or forgotten. |
+| **Generated column** | A column the database fills in by itself from other columns of the same row. Code cannot write to it, so it cannot be wrong or forgotten. FinOSA first used one for the payee key, then replaced it with a trigger because changing a generated column's rules locks the whole table. |
 | **Repeating payment** | Money that moves on a steady rhythm to or from the same payee, such as rent on the 1st or a subscription every month. |
 | **Candidate** | A repeating payment the system thinks it found. It stays a guess until the user confirms or dismisses it. |
 | **Gap** | The number of days between two neighbouring payments to the same payee. Monthly payments have gaps of about 30 days. |

@@ -153,8 +153,8 @@ model Transaction {
   sourceReference String?           @map("source_reference")
   sourceRow       Int?              @map("source_row")
   transferId      String?           @map("transfer_id") @db.Uuid
-  // Computed by the database (see the add_payee_key migration); the default below only tells Prisma that.
-  payeeKey        String?           @default(dbgenerated("\nCASE\n    WHEN (kind = ANY (ARRAY['income'::transaction_kind, 'expense'::transaction_kind])) THEN clean_payee(merchant, description)\n    ELSE NULL::text\nEND")) @map("payee_key")
+  // Kept up to date by a database trigger (see the payee_key_plain_column migration); do not write it.
+  payeeKey        String?           @map("payee_key")
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
 

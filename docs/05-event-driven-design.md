@@ -269,7 +269,7 @@ Still to build: nothing in M6. M8 compares RabbitMQ and Kafka (ADR 0006).
 
 The plan uses the payee-key index and the query itself runs in 0.2 ms. These times include the Prisma client.
 
-**Changing the payee-cleaning rules** (rebuilding the generated column over 10.6 million rows): dropping the column took 0.5 s, adding it back took **218.9 s**, and a plain read that arrived 2 seconds in waited **214 s**, so the table was unavailable for reads and writes for about 3.6 minutes. Rebuilding the index took 15.6 s and blocked writes (a write waited 13.6 s) but not reads.
+**Changing the payee-cleaning rules, first design** (the key was a stored generated column, rebuilt over 10.6 million rows): dropping the column took 0.5 s, adding it back took **218.9 s**, and a plain read that arrived 2 seconds in waited **214 s**, so the table was unavailable for reads and writes for about 3.6 minutes. Rebuilding the index took 15.6 s and blocked writes (a write waited 13.6 s) but not reads. This is why the column was changed; section 19 has the fix and its measurements.
 
 **The review lists** (called at the repository level, 16 at once, after seeding 509,927 suggestions and 260,028 candidates):
 
@@ -302,3 +302,27 @@ In every pipeline run all events were delivered, none was retried and none was q
 **What it shows.** The lookup, the writes and the candidate list scale comfortably to this size. The Python service is nearly idle: the repeat step costs 7.6 ms an event mostly in database round trips around the call, not in the call. Saving stays fast when the reactions fall behind, which is the point of the outbox. The weak spots are the rule-change migration (an outage of minutes), the suggestion list for a user with a very long backlog, and worker scaling that falls short of linear.
 
 **What it does not show.** Cold-cache behaviour, the API serving requests while the worker runs, real network latency, real statement text, more than one run of anything, or why four workers give 2.4 times and not 4 times (database contention is a guess I did not test). The load test dates its new transactions on consecutive days, which breaks monthly patterns, so it measures the cost of detection and not its results. The seed estimate I made beforehand (8 to 12 GB) was wrong: the database is about 4 GB.
+
+## 19. Changing the payee-cleaning rules without downtime (2026-12-10)
+
+**The problem.** The scale check (section 18) showed that changing the rules for a stored generated column rewrites every row under a lock that blocks reads and writes: 219 s at 10.6 million rows, growing with the table.
+
+**The design.** Migration `payee_key_plain_column` turns the column into a plain one (`ALTER COLUMN ... DROP EXPRESSION`, which keeps the stored values and the index). A function `payee_key_of(kind, merchant, description)` says which rows have a key (income and expense, never a transfer leg), and a trigger `transactions_set_payee_key` fills the key on insert and whenever `kind`, `merchant` or `description` is set. An update that sets only `payee_key` does not fire the trigger, which is how the backfill rewrites old rows. A key written by hand on insert is overwritten.
+
+**How to change the rules.**
+1. Write a migration that does `CREATE OR REPLACE FUNCTION clean_payee(...)` with the new rules. It is instant. From that moment every new or edited row uses the new rules; older rows keep their old keys.
+2. Run `npm run backfill:payee-key` (optionally `-- --batch 5000`). It walks the table in primary-key order, one short statement per batch, and rewrites only rows whose key differs. It can be stopped and started again, and a second run changes nothing.
+3. Until it finishes, a payee can have a mix of old and new keys, so the repeat detector may miss or split it. Run it soon after the migration.
+
+**Measured at 10.6 million rows** (same setup and caveats as section 18; one run each):
+
+| Step | Result |
+|---|---|
+| Convert the generated column to a plain one with the trigger | under 1 s, no read or write waited (the old rebuild took 219 s and blocked both) |
+| Replace `clean_payee` with a rule that drops four more words | 0.00 s |
+| Backfill of 1,247,692 changed rows (11.7% of the table), batches of 5,000 | 356 s, 2,140 batches |
+| Edit one transaction while it ran | p50 1.3 ms, p95 14.2 ms, p99 18.2 ms, **max 2.0 s** (90,490 edits) |
+| Payee lookup while it ran | p50 0.8 ms, p99 1.8 ms, max 75.7 ms (119,924 lookups) |
+| Table size before and after | 1,761 MB to 1,959 MB; the index 591 MB to 756 MB, until vacuum reclaims the dead rows |
+
+**What it does not show.** One edit waited 2.0 s and I did not find out why (a checkpoint, vacuum or a lock held by a batch are all possible); a smaller batch size was not tried; the extra space was not measured after vacuum; counting stale rows beforehand is a 17 s full scan, so the script does not do it; and 754 rows fewer changed than counted because the edit probe re-saved them and the trigger fixed them first. The backfill also writes to the write-ahead log, so a replica or backup would see about 1.2 million updates.
