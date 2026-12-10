@@ -20,6 +20,12 @@ import { createTransactionService } from "./modules/transactions/transactions.se
 import { createSummaryRepository } from "./modules/summaries/summaries.repository.ts";
 import { createSummaryRoutes } from "./modules/summaries/summaries.routes.ts";
 import { createSummaryService } from "./modules/summaries/summaries.service.ts";
+import { createSuggestionRepository } from "./modules/suggestions/suggestions.repository.ts";
+import { createSuggestionRoutes } from "./modules/suggestions/suggestions.routes.ts";
+import { createSuggestionService } from "./modules/suggestions/suggestions.service.ts";
+import { createRecurringRepository } from "./modules/recurring/recurring.repository.ts";
+import { createRecurringRoutes } from "./modules/recurring/recurring.routes.ts";
+import { createRecurringService } from "./modules/recurring/recurring.service.ts";
 import { healthRoutes } from "./modules/health/health.routes.ts";
 
 const API_PREFIX = "/api/v1";
@@ -43,6 +49,8 @@ export function createApp({ logger, db }: { logger: Logger; db: PrismaClient }):
       ...createImportRoutes(importService),
       ...createTransferRoutes(transferService),
       ...createCategoryRoutes(createCategoryRepository(db)),
+      ...createSuggestionRoutes(createSuggestionService(createSuggestionRepository(db))),
+      ...createRecurringRoutes(createRecurringService(createRecurringRepository(db))),
     ]),
   ];
   return withRequestHandling(createRouter(routes), logger);

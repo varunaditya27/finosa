@@ -2,7 +2,7 @@
 
 # System Architecture
 
-Status: design decisions recorded. The API, the mobile app and the outbox worker are built. Components marked "later" (the ML service, a message broker) do not exist yet.
+Status: design decisions recorded. The API, the mobile app and the outbox worker are built. The Python ML service is built for repeating-payment detection. Components marked "later" (a message broker) do not exist yet.
 
 </div>
 
@@ -11,7 +11,7 @@ Status: design decisions recorded. The API, the mobile app and the outbox worker
 Start as a modular monolith: one deployable backend, one mobile app, one relational database, with explicit boundaries between application, domain and persistence code. Use events for changes that have independent downstream reactions. Do not use them in place of ordinary function calls.
 
 <p align="center">
-  <img src="diagrams/architecture-overview.png" alt="Mobile app calls the Node.js API over HTTPS; the API reads and writes PostgreSQL; a separate worker polls the database to deliver events." width="100%">
+  <img src="diagrams/architecture-overview.png" alt="Mobile app calls the Node.js API over HTTPS; the API reads and writes PostgreSQL; a separate worker polls the database to deliver events and calls a small Python service over HTTP." width="100%">
 </p>
 
 Essential user-facing writes are synchronous. Reactions that can lag, such as monthly totals, are asynchronous: the API saves an event in the database and a separate worker delivers it.
@@ -24,7 +24,7 @@ Essential user-facing writes are synchronous. Reactions that can lag, such as mo
 | API service | Node.js + TypeScript on plain `node:http`, with small supporting libraries such as Zod | Auth boundary, orchestration, validation, domain actions | Long-running AI or background jobs |
 | PostgreSQL | Local Docker database | Durable account and transaction state | Business decisions |
 | Worker | Node.js + TypeScript, a second entry file in `apps/api` | Async processing, event delivery, keeping monthly totals | Primary request validation |
-| ML service (later) | Python with FastAPI, in `ml/`, managed by `uv` | Model inference and training scripts | Financial truth, ledger writes. Details in [AI and ML Design](07-ai-ml-design.md) |
+| ML service | Python 3.12 with FastAPI, in `ml/`, managed by `uv` | Finds repeating payments from dates and amounts it is sent; later model inference and training scripts | Financial truth, ledger writes. Details in [AI and ML Design](07-ai-ml-design.md) |
 | Message broker (optional, later) | RabbitMQ or Kafka, to be evaluated | Durable transport and routing | Authoritative financial data |
 
 The API uses Node's built-in `node:http` module instead of an application framework, so routing, body parsing and the request lifecycle stay visible. Small libraries are fine; NestJS is not used. Zod (a validation library) checks incoming JSON at runtime, because TypeScript types disappear when the program runs.
@@ -32,10 +32,10 @@ The API uses Node's built-in `node:http` module instead of an application framew
 ## 3. Suggested repository layout
 
 <p align="center">
-  <img src="diagrams/repository-layout.svg" alt="Repository layout: apps, packages, docs and infra, with the API split into business modules and an infrastructure folder." width="100%">
+  <img src="diagrams/repository-layout.svg" alt="Repository layout: apps (the API and worker, and the mobile client), ml (the Python service), docs and infra, with the API split into business modules and an infrastructure folder." width="100%">
 </p>
 
-Create a directory only when it holds real code. The API is organised by feature first: each module owns its own rules and exposes a narrow interface, so other modules do not reach into its tables. Modules built so far are accounts, categories, transactions, transfers, imports and summaries (plus a health endpoint). Pure rules used by several modules, such as the money amount check, live in `src/shared/`. Code common to all requests (config, HTTP, logging) lives in `src/infrastructure/`. Auth, users, budgets and insights come later. The Python ML service lives in `ml/` at the repo root and is not part of the npm workspaces. `packages/financial-core` is created only if pure money logic must be shared between the API and the mobile app.
+Create a directory only when it holds real code. The API is organised by feature first: each module owns its own rules and exposes a narrow interface, so other modules do not reach into its tables. Modules built so far are accounts, categories, transactions, transfers, imports, summaries, suggestions and recurring (plus a health endpoint). Pure rules used by several modules, such as the money amount check, live in `src/shared/`. Code common to all requests (config, HTTP, logging) lives in `src/infrastructure/`. Auth, users, budgets and insights come later. The Python ML service lives in `ml/` at the repo root and is not part of the npm workspaces. `packages/financial-core` is created only if pure money logic must be shared between the API and the mobile app.
 
 ### Layers inside a module
 
@@ -116,8 +116,8 @@ Choose between tokens and server sessions in the login milestone, before any pub
 | Plain `node:http` + Zod | Chosen | Visible request lifecycle; runtime validation at the boundary |
 | Node 26, falling back to 24 | Chosen | 26 is the long-term-support line since late October 2026 by the sources checked; fall back to 24 if Prisma 7, Vitest or the Expo tools fail on it |
 | `tsx` and Vitest, `tsc --noEmit` for types | Chosen | Fast TypeScript runs and a common test runner; the compiler does the type checking |
-| Python, FastAPI and `uv` for the ML service | Chosen | Best ML tools are in Python; `uv` pins exact versions in a lock file |
-| OpenAPI types from Python, checked with Zod in Node | Chosen | One source of truth for message shapes between the two services |
+| Python 3.12, FastAPI and `uv` for the ML service | Chosen, built | Best ML tools are in Python; `uv` pins exact versions in a lock file. Python is held to 3.12 by `.python-version` and an upper bound in `pyproject.toml` |
+| OpenAPI types from Python, checked with Zod in Node | Chosen; types not generated yet, a hand-written Zod check is used (doc 07, section 12) | One source of truth for message shapes between the two services |
 | Prisma ORM, pinned to 7.x | Chosen | Typed data access and managed migrations. The version 8 release candidate is not used until it is stable. Database rules such as `CHECK (amount_minor > 0)` are added by hand-editing the generated migration SQL |
 | npm workspaces | Chosen | Ships with Node.js; no extra tool to learn |
 | Fonts: Petrona and Familjen Grotesk, via `@expo-google-fonts` | Chosen | Distinctive pair that both include the rupee sign and open-licensed. Familjen Grotesk's digits align by default. Petrona needs tabular numerals switched on for any number. Details in the [brand guidelines](../assets/brand/BRAND_GUIDELINES.md) |

@@ -1,47 +1,63 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 392" width="1000" height="392" role="img" aria-labelledby="event-code-layout-title event-code-layout-desc">
-<title id="event-code-layout-title">Where event code lives</title>
-<desc id="event-code-layout-desc">Tree diagram of the folders that hold event code: the transactions module defines the events and writes the outbox row, the summaries module holds the consumer, the messaging folder holds the outbox claim and worker loop, and worker.ts starts the worker. A shared contracts package is only added if needed.</desc>
-<defs><marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#546C68"/></marker><marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#8A5413"/></marker><marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#16675B"/></marker></defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 420" width="1000" height="420" role="img" aria-labelledby="event-code-layout-title event-code-layout-desc">
+<title id="event-code-layout-title">Where the event code lives</title>
+<desc id="event-code-layout-desc">Tree diagram of the folders that hold event code: the transactions module defines the events and writes the outbox row; the summaries, suggestions and recurring modules each hold a consumer; the messaging folder holds the outbox claim, the worker loop and the handler combiner; worker.ts starts the worker; and the separate Python ml folder holds the repeat detector the recurring consumer asks.</desc>
+<defs><marker id="event-code-layout-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#546C68"/></marker><marker id="event-code-layout-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#8A5413"/></marker></defs>
 <rect width="100%" height="100%" fill="#F8F6EF"/>
-<path d="M500,80 V110" fill="none" stroke="#546C68" stroke-width="1"/>
-<path d="M370,140 V118 Q370,110 378,110 H787 Q795,110 795,118 V140" fill="none" stroke="#546C68" stroke-width="1"/>
-<path d="M370,188 V248" fill="none" stroke="#546C68" stroke-width="1"/>
-<path d="M140,248 V226 Q140,218 148,218 H812 Q820,218 820,226 V248" fill="none" stroke="#546C68" stroke-width="1"/>
-<path d="M610,218 V248" fill="none" stroke="#546C68" stroke-width="1"/>
-<rect x="420" y="32" width="160" height="48" rx="6" fill="#F8F6EF"/>
-<rect x="420" y="32" width="160" height="48" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="500" y="54" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle">finosa/</text>
-<text x="500" y="70" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle">repository root</text>
-<rect x="270" y="140" width="200" height="48" rx="6" fill="#F8F6EF"/>
-<rect x="270" y="140" width="200" height="48" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="370" y="162" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle">apps/api/src/</text>
-<text x="370" y="178" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle">service and worker</text>
-<rect x="700" y="140" width="190" height="48" rx="6" fill="#F8F6EF"/>
-<rect x="700" y="140" width="190" height="48" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1" stroke-dasharray="4,3"/>
-<text x="795" y="162" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle">packages/contracts/</text>
-<text x="795" y="178" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle">only if shared</text>
-<rect x="40" y="248" width="200" height="60" rx="6" fill="#F8F6EF"/>
-<rect x="40" y="248" width="200" height="60" rx="6" fill="rgba(227,184,78,0.20)" stroke="#8A5413" stroke-width="1"/>
-<text x="140" y="270" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle">modules/transactions/</text>
-<text x="140" y="286" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle">transactions.events.ts</text>
-<text x="140" y="298" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle">transactions.repository.ts</text>
-<rect x="270" y="248" width="200" height="60" rx="6" fill="#F8F6EF"/>
-<rect x="270" y="248" width="200" height="60" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="370" y="270" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle">modules/summaries/</text>
-<text x="370" y="286" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle">monthly-totals.projector.ts</text>
-<text x="370" y="298" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle">monthly-totals.reconcile.ts</text>
-<rect x="500" y="248" width="220" height="60" rx="6" fill="#F8F6EF"/>
-<rect x="500" y="248" width="220" height="60" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="610" y="270" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle">infrastructure/messaging/</text>
-<text x="610" y="286" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle">outbox.repository.ts</text>
-<text x="610" y="298" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle">outbox.worker.ts</text>
-<rect x="750" y="248" width="140" height="48" rx="6" fill="#F8F6EF"/>
-<rect x="750" y="248" width="140" height="48" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="820" y="270" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle">worker.ts</text>
-<text x="820" y="286" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle">starts the worker</text>
-<line x1="30" y1="340" x2="970" y2="340" stroke="rgba(20,60,58,0.12)" stroke-width="0.8"/>
-<rect x="352" y="348" width="14" height="10" rx="2" fill="rgba(227,184,78,0.20)" stroke="#8A5413" stroke-width="1"/>
-<text x="374" y="356" fill="#546C68" font-size="8" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="start" letter-spacing="0.06em">EVENTS ARE DEFINED HERE</text>
-<rect x="536" y="348" width="14" height="10" rx="2" fill="#FFFFFF" stroke="#546C68" stroke-width="1" stroke-dasharray="3,2"/>
-<text x="558" y="356" fill="#546C68" font-size="8" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="start" letter-spacing="0.06em">ADDED WHEN NEEDED</text>
+<line x1="500" y1="94" x2="500" y2="117" stroke="#546C68" stroke-width="1.2"/>
+<line x1="508" y1="117" x2="882" y2="117" stroke="#546C68" stroke-width="1.2"/>
+<path d="M500,140 V125 Q500,117 508,117" fill="none" stroke="#546C68" stroke-width="1.2"/>
+<path d="M890,140 V125 Q890,117 882,117" fill="none" stroke="#546C68" stroke-width="1.2"/>
+<line x1="500" y1="204" x2="500" y2="236" stroke="#546C68" stroke-width="1.2"/>
+<line x1="108" y1="236" x2="892" y2="236" stroke="#546C68" stroke-width="1.2"/>
+<path d="M100,268 V244 Q100,236 108,236" fill="none" stroke="#546C68" stroke-width="1.2"/>
+<line x1="260" y1="236" x2="260" y2="268" stroke="#546C68" stroke-width="1.2"/>
+<line x1="420" y1="236" x2="420" y2="268" stroke="#546C68" stroke-width="1.2"/>
+<line x1="580" y1="236" x2="580" y2="268" stroke="#546C68" stroke-width="1.2"/>
+<line x1="740" y1="236" x2="740" y2="268" stroke="#546C68" stroke-width="1.2"/>
+<path d="M900,268 V244 Q900,236 892,236" fill="none" stroke="#546C68" stroke-width="1.2"/>
+<rect x="420" y="30" width="160" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="420" y="30" width="160" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="500" y="60" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">finosa/</text>
+<text x="500" y="78" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">repository root</text>
+<rect x="420" y="140" width="160" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="420" y="140" width="160" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="500" y="170" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">apps/api/src/</text>
+<text x="500" y="188" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">service and worker</text>
+<rect x="816" y="140" width="148" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="816" y="140" width="148" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="890" y="162" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">ml/</text>
+<text x="890" y="178" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">Python service</text>
+<text x="890" y="190" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">recurring.py, app.py</text>
+<rect x="26" y="268" width="148" height="80" rx="6" fill="#F8F6EF"/>
+<rect x="26" y="268" width="148" height="80" rx="6" fill="rgba(227,184,78,0.20)" stroke="#8A5413" stroke-width="1"/>
+<text x="100" y="290" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">modules/transactions/</text>
+<text x="100" y="306" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">transactions.events.ts</text>
+<text x="100" y="318" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">writes the outbox row</text>
+<rect x="186" y="268" width="148" height="80" rx="6" fill="#F8F6EF"/>
+<rect x="186" y="268" width="148" height="80" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="260" y="290" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">modules/summaries/</text>
+<text x="260" y="306" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">monthly-totals.projector.ts</text>
+<text x="260" y="318" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">consumer</text>
+<rect x="346" y="268" width="148" height="80" rx="6" fill="#F8F6EF"/>
+<rect x="346" y="268" width="148" height="80" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="420" y="290" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">modules/suggestions/</text>
+<text x="420" y="306" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">suggestions.consumer.ts</text>
+<text x="420" y="318" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">consumer</text>
+<rect x="506" y="268" width="148" height="80" rx="6" fill="#F8F6EF"/>
+<rect x="506" y="268" width="148" height="80" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="580" y="290" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">modules/recurring/</text>
+<text x="580" y="306" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">recurring.consumer.ts</text>
+<text x="580" y="318" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">consumer, asks ml/</text>
+<rect x="666" y="268" width="148" height="80" rx="6" fill="#F8F6EF"/>
+<rect x="666" y="268" width="148" height="80" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="740" y="290" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">infrastructure/messaging/</text>
+<text x="740" y="306" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">outbox.worker.ts</text>
+<text x="740" y="318" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">combine-handlers.ts</text>
+<rect x="826" y="268" width="148" height="80" rx="6" fill="#F8F6EF"/>
+<rect x="826" y="268" width="148" height="80" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="900" y="298" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">worker.ts</text>
+<text x="900" y="316" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">starts the worker</text>
+<line x1="30" y1="380" x2="970" y2="380" stroke="rgba(20,60,58,0.12)" stroke-width="0.8"/>
+<rect x="433" y="388" width="14" height="10" rx="2" fill="rgba(227,184,78,0.20)" stroke="#8A5413" stroke-width="1"/>
+<text x="455" y="396" fill="#546C68" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="start" letter-spacing="0.06em">EVENTS ARE DEFINED HERE</text>
 </svg>

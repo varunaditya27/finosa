@@ -2,7 +2,7 @@
 
 # Domain Model and Data Design
 
-Status: conceptual model. It fixes the meaning of financial terms before any SQL schema is committed.
+Status: built. The schema and its rules exist; this doc fixes the meaning of the terms behind them, and `apps/api/prisma/schema.prisma` is the exact version.
 
 </div>
 
@@ -43,7 +43,7 @@ Financial bugs usually begin with ambiguous concepts. Is a transfer an expense? 
 ## 4. Concepts and relationships
 
 <p align="center">
-  <img src="diagrams/data-model.svg" alt="Entity-relationship diagram: users own accounts, categories, import batches and transfers; transactions link to them." width="100%">
+  <img src="diagrams/data-model.svg" alt="Entity-relationship diagram: users own accounts, categories, import batches, transfers and repeat candidates; a transaction belongs to an account, may link to a category, an import batch or a transfer, and may have one category suggestion. Suggestions and repeat candidates are drawn dashed because they are guesses, not ledger facts." width="100%">
 </p>
 
 This is a conceptual diagram. A transfer is modeled as exactly two linked transaction legs, enforced by application logic and database constraints, not by the diagram's cardinality.
@@ -74,6 +74,7 @@ The schema in `apps/api/prisma/schema.prisma` is the exact version of what follo
 - `idempotency_key` (nullable)
 - `import_batch_id`, `source_reference`, `source_row` (nullable; set for imported rows)
 - `transfer_id` (nullable), `replaces_id` (nullable; the voided transaction this one replaces)
+- `payee_key` (computed by the database, never written by code): the payee's text reduced to lower-case letters without digits, punctuation, city names and payment-method words, taken from the merchant if there is one, else the description. Empty for transfers and for rows with no usable text. It lets the repeat detector find all payments to one payee with an index.
 
 **`transfers`**
 - `id`, `user_id`, `from_account_id`, `to_account_id`
@@ -87,6 +88,17 @@ The schema in `apps/api/prisma/schema.prisma` is the exact version of what follo
 - `id`, `user_id`, `account_id`, file checksum, `idempotency_key` (unique per user), `created_at`
 - Counts: rows in the file, imported, skipped (new rows the user left out), duplicates (flagged rows left out), failed (rows with errors). Every row is counted once, so the four outcome counts add up to the row count.
 - A batch is written together with its transactions or not at all, so it has no state column.
+
+**`category_suggestions`**
+- `id`, `user_id`, `transaction_id` (unique: one suggestion per transaction), `category_id` (the model's guess), `confidence` (0 to 1), `reason`, `model`, `model_version`.
+- `status` (pending, accepted, corrected or dismissed), `chosen_category_id` (set only when corrected), `created_at`, `resolved_at` (set exactly when the status is not pending).
+- A suggestion is a guess, not a fact: no ledger table or total refers to it. See [AI and ML Design](07-ai-ml-design.md), section 11.
+
+**`recurring_candidates`**
+- `id`, `user_id`, `kind` (income or expense), `payee_key` (unique with the user and kind: one candidate per payee and direction), `label` (the latest payment's text as the user wrote it, for display).
+- `frequency` (weekly or monthly), `typical_amount_minor`, `last_date`, `next_expected_date`, `occurrences`, `confidence` (0 to 1), `reason`, `model`, `model_version`.
+- `status` (pending, confirmed or dismissed), `resolved_at` (set exactly when the status is not pending), `created_at`, `updated_at`.
+- Like a category suggestion, a candidate is a guess: no ledger table or total refers to it. See [AI and ML Design](07-ai-ml-design.md), section 12.
 
 Event delivery adds three tables (see [Event-Driven Design](05-event-driven-design.md) and [ADR 0005](adr/0005-transactional-outbox.md)): `outbox_events` (the events waiting to be delivered), `processed_events` (which events each consumer has handled) and `monthly_totals` (monthly income and expense per account and category, rebuilt from the ledger and never the source of truth).
 
@@ -148,6 +160,9 @@ Design targets:
 - Unique `(user_id, idempotency_key)` where applicable.
 - An index on `(user_id, account_id, effective_date DESC, id)` for transaction queries.
 - `outbox_events` is indexed on `(status, available_at)`, the filter the worker's claim uses. `monthly_totals` is unique per user, account, month, category and kind, and treats a missing category as one value, so an uncategorized row cannot repeat. `CHECK` rules for both are hand-written in the migration.
+- `category_suggestions` is unique per transaction and indexed on `(user_id, status)`. Hand-written `CHECK` rules keep confidence between 0 and 1, tie `resolved_at` to a non-pending status, and tie `chosen_category_id` to the corrected status.
+- `transactions.payee_key` is a plain column kept up to date by a database trigger that calls the SQL function `clean_payee` on insert and whenever the merchant, description or kind is set. It has a partial index on `(user_id, kind, payee_key, effective_date)` for posted rows that have a key. It started as a generated column, but changing a generated column's rules rewrites the whole table under a lock that blocks all reads and writes. Changing the cleaning rules is now a migration that replaces the function (instant) followed by the batched backfill described in doc 05, section 19.
+- `recurring_candidates` is unique per `(user_id, kind, payee_key)` and indexed on `(user_id, status)`. Hand-written `CHECK` rules keep the kind to income or expense, confidence between 0 and 1, the amount and the count positive, and `resolved_at` set exactly when the status is not pending.
 - Category and import-batch indexes based on real query plans.
 - Suitable transaction isolation for transfer legs and import commits.
 

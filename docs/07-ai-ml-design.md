@@ -2,7 +2,7 @@
 
 # AI and ML Design
 
-Status: decisions recorded; no AI or ML code exists yet. The backend foundation (roadmap M1 to M4) is built, and AI work starts once the worker (M6) is finished.
+Status: decisions recorded. The first slices are built (roadmap M7): category suggestions from fixed rules, and repeating-payment detection in a Python service, both stored apart from the ledger and reviewed through the API. No learned model exists yet, and the two app screens have not run on a phone.
 
 </div>
 
@@ -75,3 +75,41 @@ One shared client in front of the language model, with two interchangeable back 
 - The small language model, its runtime, and the forecasting library.
 - Whether hosted models ever see real data.
 - The shape of the frequent-transaction shortcut buttons.
+
+## 11. Built in M7: category suggestions from rules
+
+**Where it runs.** In the worker, in TypeScript, behind `suggestCategory(input)` (`modules/suggestions/suggestions.rules.ts`). The category rules do not use the Python service: they came first so the whole path (event, stored suggestion, review, quality measure) could be proved before a second runtime was added. The Python service now exists for repeating-payment detection (section 12). The function takes the kind, merchant and description and returns `{ categoryName, confidence, reason, model, modelVersion }` or `null`. It names a category, not an id, because ids differ per user; the consumer finds that user's category of the same name and kind and makes no suggestion if there is none.
+
+**The rules.** A keyword list per default category, matched as whole words in lower-cased text, so `ola` does not match inside `COCA COLA`. The longest keyword wins (`uber eats` beats `uber`), and the category must fit the kind (a word like `salary` on an expense gives nothing). A merchant match has confidence 0.9 and a description-only match 0.6. Those two numbers are placeholders, not measured. Text the rules do not know gets no suggestion. Text glued together, such as `SWIGGYBLR`, is missed.
+
+**What triggers it.** A second consumer, `category-suggestions`, handles `transaction.recorded.v1` for one transaction and `import.completed.v1` for every row of the batch, because an import writes one event for the whole batch. It looks only at posted income and expense rows with no category and no suggestion yet. See [Event-Driven Design](05-event-driven-design.md), section 16, for how two consumers share one event type.
+
+**Storage.** One row per transaction in `category_suggestions`: the suggested category, confidence, reason, model and model version, a status (`pending`, `accepted`, `corrected`, `dismissed`), the category the user chose when correcting, and when it was resolved. The original guess is never overwritten, so a model's guess and the user's answer can be compared later. Nothing in `transactions` or `monthly_totals` points at this table, so a suggestion cannot change a total. Database checks keep confidence between 0 and 1, a pending row unresolved, and a corrected row tied to a chosen category.
+
+**Review through the API.** `GET /suggestions` lists up to 100 pending suggestions, newest transaction first, with the transaction's amount, date and text. A suggestion whose transaction was categorized by hand or voided is hidden, not deleted. `POST /suggestions/:id/accept`, `/correct` (with the category the user wants) and `/dismiss` resolve one. Accept and correct set the category through the same code and event as a manual change, in the same database transaction as the status change, so the totals update through the existing path. A second action on a resolved suggestion, or on a transaction changed since, answers 409 and changes nothing. A correction to a category of the wrong kind answers 422.
+
+**Concurrency.** The status change is a claim that only one caller can win, so a double tap applies once. The transaction row is locked before it is checked, so a category the user sets by hand at the same moment is never overwritten. Both are tested with simultaneous requests. PostgreSQL's behavior is described in its [explicit locking](https://www.postgresql.org/docs/current/explicit-locking.html) and [transaction isolation](https://www.postgresql.org/docs/current/transaction-iso.html) pages.
+
+**Quality so far.** 34 made-up transactions, 29 with the right category and 5 that should get no suggestion. On them the rules are right every time they speak and speak every time they should. The same person wrote the rules and the examples, so this only guards against breaking the rules later and says nothing about real statements. The planned measure, the share of suggestions accepted unchanged, can be computed from the table, but no report for it exists.
+
+**Not built.** A learned model. Transfers get no suggestion.
+
+## 12. Built in M7: repeating payments
+
+**What it is.** A repeating payment is money that leaves or arrives on a steady rhythm for the same reason: rent, a phone plan, a subscription, a salary. The detector proposes a candidate, which the user confirms or dismisses. It never creates a transaction or changes a total.
+
+**The Python service.** `ml/` is a separate program on Python 3.12, held there by `.python-version` and an upper bound in `pyproject.toml`; `uv.lock` pins exact versions (FastAPI 0.166.0 and uvicorn 0.56.0 when built, checked on PyPI on 2026-12-10). It has one endpoint, `POST /recurring/detect`, takes one payee's payments (date and whole paise as text, at most 1,000) and answers a candidate or `null`. It is stateless and holds no financial data. Run it with `uv run uvicorn finosa_ml.app:app --port 4320` from `ml/`, tests with `uv run pytest`. The worker finds it through `ML_SERVICE_URL`.
+
+**Finding the payee.** The database computes a `payee_key` for every income and expense row (doc 04, section 5). It uses the merchant if there is one, else the description, keeps letters only, lower-cases, and drops a short list of city and payment-method words, so `NETFLIX COM 4421 MUMBAI` and `Netflix.com 7710` give the same key. A database trigger fills the key on every insert and whenever the text changes, so every way of writing a transaction gets it and a key written by hand is overwritten.
+
+**The detector rules (`ml/finosa_ml/recurring.py`).** At least 3 payments. Every gap between neighbouring payments must fall in the weekly range (5 to 9 days) or the monthly range (25 to 35 days), so one missed month means no pattern. Every amount must be within 10% of the middle amount, compared in whole paise with no division. Confidence is 0.6 for 3 payments, 0.1 more for each further payment, up to 0.9. The next expected date is the last date plus the middle gap in days. All of these numbers are placeholders, not measured. Similar rules appear in other detectors, which cluster payments by cleaned merchant name, look for a steady gap and allow an amount band (sources are vendor and hobby pages, not authoritative: [Plaid](https://plaid.com/blog/recurring-transactions/), [Subtracker](https://subtracker.io/build/recurring-charge-detection), [an open-source detector](https://gigurra.github.io/subscription-detector/algorithm)).
+
+**The worker side.** A third consumer, `recurring-detection`, described in [Event-Driven Design](05-event-driven-design.md), section 17. It stores one candidate per user, direction and payee in `recurring_candidates`.
+
+**Review through the API.** `GET /recurring` lists pending candidates (or confirmed ones with `?status=confirmed`), due soonest first. `POST /recurring/:id/confirm` and `/dismiss` record the answer once; a second action answers 409. Dismissed candidates are not listed and are never refreshed. No event is written, because nothing consumes one yet.
+
+**The message between Node and Python.** Doc 07 section 7 planned TypeScript types generated from the service's OpenAPI description. For one endpoint that is not built: the worker checks every reply with a hand-written Zod schema, and a wrong shape quarantines the event. Generation is worth adding when there are several endpoints.
+
+**Quality so far.** 14 made-up payment series, 7 that are patterns and 7 that are not (two payments, irregular coffee, a jump in amount, a skipped month, a double payment on one day, a 45-day rhythm). The detector is right on every one, and the same person wrote the rules and the examples, so this only guards against breaking the rules later. The planned measure, the share of candidates the user confirms, can be computed from the table; no report for it exists.
+
+**Not built.** Fortnightly and yearly rhythms, early detection from two payments, noticing a cancelled subscription, and a learned scorer. See the gaps in [the roadmap](06-development-roadmap.md), section 8.

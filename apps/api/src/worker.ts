@@ -1,22 +1,30 @@
 import { pino } from "pino";
 import { loadConfig } from "./infrastructure/config/config.ts";
 import { createPrismaClient } from "./infrastructure/database/client.ts";
+import { combineHandlers } from "./infrastructure/messaging/combine-handlers.ts";
 import { createOutboxListener } from "./infrastructure/messaging/outbox.listener.ts";
 import { createOutboxRepository } from "./infrastructure/messaging/outbox.repository.ts";
 import { createOutboxWorker } from "./infrastructure/messaging/outbox.worker.ts";
 import { monthlyTotalsHandlers } from "./modules/summaries/monthly-totals.projector.ts";
+import { recurringDetectionHandlers } from "./modules/recurring/recurring.consumer.ts";
+import { categorySuggestionHandlers } from "./modules/suggestions/suggestions.consumer.ts";
 
 const SHUTDOWN_DEADLINE_MS = 10_000;
+const ML_TIMEOUT_MS = 5_000;
 
 const config = loadConfig(process.env);
 const logger = pino({ level: config.LOG_LEVEL });
 const db = createPrismaClient(config.DATABASE_URL);
 // The listener only wakes the loop sooner. The 1 second poll stays, because it also picks up retries that become due.
 const listener = createOutboxListener({ connectionString: config.DATABASE_URL, logger });
+const mlHandlers = config.ML_SERVICE_URL
+  ? [recurringDetectionHandlers(db, { url: config.ML_SERVICE_URL, timeoutMs: ML_TIMEOUT_MS })]
+  : [];
+if (mlHandlers.length === 0) logger.warn("ML_SERVICE_URL is not set, so repeating payments are not looked for");
 const worker = createOutboxWorker({
   outbox: createOutboxRepository(db),
   logger,
-  handlers: monthlyTotalsHandlers(db),
+  handlers: combineHandlers(monthlyTotalsHandlers(db), categorySuggestionHandlers(db), ...mlHandlers),
   idleWait: listener.wait,
 });
 

@@ -87,7 +87,7 @@ Then add event-based reactions, first in process for learning, then durable. Int
 
 **Exit:** can explain exactly which crashes lose an in-memory event, and why that is not enough for financial workflows.
 
-### M6. Durable EDA and worker (in progress)
+### M6. Durable EDA and worker (built, merged)
 
 **Deliverables**
 - Transactional outbox written atomically with domain facts.
@@ -98,13 +98,15 @@ Then add event-based reactions, first in process for learning, then durable. Int
 
 **Exit:** crash, retry and replay drills pass without corrupting financial totals.
 
-### M7. First useful intelligence
+### M7. First useful intelligence (in progress)
 
 **Deliverables**
 - A rule-based categorization suggestion or recurring-transaction detector.
 - Human review and correction, with confidence and justification recorded.
 - Tests on synthetic labeled examples and a basic quality measure.
 - The Python ML service in `ml/`, called by the worker after `transaction.recorded.v1` (needs M6). Design in [AI and ML Design](07-ai-ml-design.md).
+
+**Built (branch `intelligence`):** rule-based category suggestions, with a table, a worker consumer and routes to list, accept, correct and dismiss; repeating-payment detection, with a payee key computed by the database, a Python 3.12 service in `ml/`, a worker consumer, a candidates table and routes to list, confirm and dismiss. Details in [AI and ML Design](07-ai-ml-design.md), sections 11 and 12. The app shows both on their own screens, reached from cards on Overview that appear only when something is waiting: category guesses (accept, change or dismiss) and repeating payments (confirm or dismiss, with the confirmed ones listed below). They were checked in the browser build against the real API, worker and Python service, not on a phone. **Not built:** a learned model.
 
 **Learn:** separating probabilistic inference from deterministic financial computation, event-triggered processing, measuring quality.
 
@@ -189,8 +191,76 @@ Answer from first principles before moving on:
 
 ## 7. Next actions
 
-1. Open the pull request for M6 from the `durable-events` branch.
-2. M7, first intelligence, once M6 is merged.
-3. The login milestone, before any real data or hosting.
+1. M7, first intelligence. M6 is merged (PR 7). Category suggestions, repeating-payment detection and their two app screens are built on branch `intelligence` and still need review and a pull request. A learned model remains.
+2. The login milestone, before any real data or hosting.
 
-Still open from earlier milestones: basic GitHub Actions (an M0 deliverable that is not set up yet), and a backup and restore plan before real data.
+## 8. Known gaps
+
+Recorded so that a later session can pick them up. Last updated 2026-12-10, after the M7 work on branch `intelligence`. A gap is something we know is missing or weak; nothing here blocks the next milestone unless it says so. "Not checked" means I did not verify the claim, only recorded it.
+
+### Security and access
+
+| Gap | Why it matters | To close it |
+|---|---|---|
+| No real login. The API treats every request as one fixed development user. | Nothing separates users, and every ownership check is only tested against made-up second users. **Blocks any real data or hosting.** | The login milestone: authentication, a user per request, and a review of every query for the user condition. |
+| The worker talks to the Python service with no authentication and no encryption. | Fine on one machine. Across hosts, anyone who can reach the service can send it payments or read what it returns. | Keep it on a private network, or add a shared secret and TLS. |
+| Transaction dates and amounts are sent to the Python service. | Doc 07 section 1 limits what may leave the system. Today the service runs on the same machine; a hosted or third-party service would be a data-sharing decision. | Decide where the service may run before hosting; keep payee text out of the request (it already is). |
+| No rate limiting on any route. | One client can flood the API, including the review routes. | Limits at the edge or in the HTTP layer. |
+
+### Operations and delivery
+
+| Gap | Why it matters | To close it |
+|---|---|---|
+| No CI. The Python service also has no tests in CI and no linter. | Nothing runs the 590 API tests or the 32 Python tests on a pull request; merges rely on a person remembering. | A GitHub Actions workflow for typecheck, API tests (with a Postgres service) and `uv run pytest`; pick a Python linter such as ruff. |
+| No backup and restore plan for the database. | Needed before real data. | Scheduled dumps, a tested restore, a retention rule. |
+| The Python service has no container, health route, metrics or start script. | It is started by hand, and nothing says whether it is up. | M9: a container, a health route, the compose or cluster entry. |
+| No alerting. The backlog, quarantined events and ML failures are only logged. | A stuck event or a down service is noticed only by reading logs. | Alerts on backlog age, the quarantine count and repeated retries. |
+| No metrics or tracing across Node and Python. | A slow or failing call cannot be followed from the event to the service. | A request or event id passed to the service and logged on both sides. |
+| Connection poolers unverified. The wake-up listener needs a direct database connection. | Behind PgBouncer the listener may not work. | Test with a pooler, or document a direct connection for the worker. |
+| After a payee-cleaning rule change, existing repeating-payment candidates are not re-keyed: a payee whose key changed gets a second candidate, and a dismissed one can reappear (doc 05, section 19, step 4). Found in review, not tested. | Duplicate or resurfaced suggestions after a rule change. | Re-key candidates in the backfill, merging duplicates and keeping the user's answer. |
+| **Fixed (doc 05, section 19):** a rule change used to rewrite the whole table (219 s with reads and writes blocked at 10.6 million rows). The key is now a plain column kept by a trigger; a rule change is an instant function swap plus a batched backfill (356 s for 1.25 million changed rows, edits at p99 18 ms). Open points: one edit waited 2.0 s during the backfill (cause not found), dead rows add about 11% table size until vacuum, and keys are mixed until the backfill finishes. | The ledger stays usable during a rule change, but the detector may split a payee until the backfill ends. | Find the 2.0 s stall; try smaller batches; run vacuum after a backfill. |
+| No dependency vulnerability scanning for npm or Python. | Known flaws would go unnoticed. | A scheduled audit in CI. |
+| Doc 07 section 3 says FastAPI advises pinning exact versions. I could not confirm that on FastAPI's own site; the lock file pins them regardless. | A claim in the docs that may be wrong. | Check FastAPI's versioning page and correct or cite it. |
+
+### Data quality and correctness
+
+| Gap | Why it matters | To close it |
+|---|---|---|
+| The `merchant` column is never filled by any code, and the CSV has no merchant column. | The category rules' "merchant match, confidence 0.9" can never fire, so every real suggestion has confidence 0.6 and a "description contains" reason. | Fill `merchant` on import and entry, or remove the column and the merchant path. |
+| The payee key is crude. Free text after a UPI id stays in the key (`swiggy dinner` and `swiggy lunch` differ); Hindi and other Indian-script text is split at vowel signs; text glued together is missed; the city and payment-method word list is short and India-specific; one app-store merchant name hides many subscriptions. | Payees that should group do not, and rarely, different words could merge. Found by probing the database, not by real statements. | Test on real statement text, grow the word list, handle scripts, and let a user merge or split payees. |
+| The detector knows only weekly and monthly rhythms, and every gap must fit. | One skipped month hides a real subscription. Fortnightly, quarterly and yearly payments are never found. A price rise over 10% breaks the pattern. Two payments on one day break it. | Allow a missing gap, add rhythms, handle price steps, collapse same-day payments. |
+| The next expected date adds the middle gap in days. | A payment due on the 14th is predicted as the 13th some months. | Step by calendar month for monthly rhythms. |
+| A cancelled subscription keeps a predicted next date. | The list shows a payment that will never come. | Compare the next date with today and hide or flag stale candidates. |
+| A pending candidate is not withdrawn when its pattern later breaks. A confirmed one cannot be un-confirmed. A dismissed one cannot be restored. | The user cannot correct a mistaken answer, and a dead pattern stays. | Withdraw or flag pending ones, add undo routes. |
+| A transaction the user categorizes by hand leaves its category suggestion pending forever (hidden from the list). | Any accept-rate measure must ignore these or it will be wrong. | Resolve the suggestion as "set by hand" when a category is set. |
+| The threshold of three payments is written in both the TypeScript consumer and the Python detector and must be kept equal by hand. | The two can drift without any test failing. | One source of truth, or a contract test that starts the real service. |
+| Message shapes between Node and Python are checked by a hand-written Zod schema, not generated from the service's OpenAPI description (doc 07 section 7). | A changed field fails at run time and quarantines events, not at build time. | Generate types when the service has several endpoints. |
+| All confidence numbers, gap ranges and the 10% tolerance are my placeholders. The labeled examples were written by the same person who wrote the rules. | Scores say the rules match the author's expectations, not that they work on real statements. | Evaluate on a held-back set of real, anonymized statements, with the owner's own data kept private as doc 07 section 5 allows. |
+| No report of how many suggestions are accepted unchanged or how many candidates are confirmed. | Doc 07 section 9's quality measures cannot be read off. | A query or script over the two tables. |
+| **Measured:** the suggestion list for a user with 10,000 pending takes 109 ms to the p50 and 172 ms to the p95, because it sorts by a date held on another table with no supporting index. The candidate list took 18 ms for the same backlog. | A long backlog makes the list noticeably slow, and it grows with the backlog. | Keep the transaction date on the suggestion row, or index for the order. |
+| Lists of suggestions and of candidates show at most 100, with no paging. | A user with a long backlog cannot see the rest until they resolve some. | A cursor, as the transaction list has. |
+| Suggestion and candidate rows are never pruned. | Tables grow forever. | A retention rule, once accuracy history is no longer needed. |
+
+### Scale and performance
+
+| Gap | Why it matters | To close it |
+|---|---|---|
+| Timings in doc 05 (including the 10.6 million row scale check in section 18) all come from one laptop with a warm cache, invented data, one run each and no network latency. | Real latencies and throughput are unknown. | Repeat the benchmarks on the target hosting. |
+| Poll interval, lease, retry delays, batch size, the 7-day retention, the 5 second ML timeout and the 12-month window are placeholders. | They may be wrong under real traffic. | Tune with real traffic. |
+| Every recorded transaction with a payee key causes extra database reads, and a call to the Python service once the payee has three payments. An import makes one call per such payee, one after another. **Measured: the repeat step adds about 7.6 ms an event, mostly database round trips; a 1,000-payee import took 2.8 s against a 30 s lease.** | Fine at the current 1,000-row import cap; a larger cap or many more round trips would need work. | Fewer round trips per event, a batch endpoint, or parallel calls if the cap rises. |
+| **Measured:** four workers handled 135 events per second against 56 for one, 2.4 times, not 4 times. The cause was not found; database contention is only a guess. | Adding workers helps less than expected, so capacity planning from one worker overstates what four give. | Find the shared limit (database waits, locks, the claim query) before adding more workers. |
+| The payee-key index is 777 MB on a 1,742 MB table (about 19% more storage), and the new column and index must be written on every insert. | A real storage and write cost of the design, found at scale. | Keep the index partial and narrow, and revisit if storage or write cost matters. |
+| The scale check never ran cold-cache, never ran the API and the worker together, never repeated a run, and used invented data. | The numbers may be better than a cold, busy system would give. | Repeat on a machine whose memory is smaller than the data, with API load running, several times. |
+| One consumer that keeps failing holds an event back from the consumers after it, and the event is quarantined for all of them. | One bad consumer can cost the others their event. | Separate progress per consumer, decided in M8 (ADR 0006). |
+
+### The mobile app and older small items
+
+| Gap | Why it matters | To close it |
+|---|---|---|
+| The app has not run on a phone against the real backend since M4. | Everything since is checked only by tests and by hand over HTTP. | Run it on a phone and fix what breaks. |
+| The two M7 screens were checked only in the browser build (phone-sized window) with the real stack, never on a phone. Touch behaviour, sheet gestures and fonts on a device are unverified. | A device may show problems the browser did not. | Include them in the phone run. |
+| A repeating payment's label is the raw text of its latest payment, for example `NETFLIX COM 1188 PUNE` with a store number and a city. | The name shown to the user is untidy and can change from month to month. | Show a cleaned name, or the most common text. |
+| A repeating payment's "next about" date can already be in the past (a confirmed payment due on 3 Dec still said so on 10 Dec). | The screen shows a due date that has passed with no sign that a payment is overdue. | Decide what an overdue payment should say. |
+| A confirmed repeating payment cannot be taken back, and a dismissed one is never shown again. The Overview cards count at most 100, because the lists stop there. | A wrong tap cannot be undone from the app. | Add an undo, and a paged list. |
+| The API sends no cross-origin headers, so the web preview cannot call it from a browser (the screens check used a throwaway proxy). | Only matters if the web build is ever used for real. | Decide whether to support the web build. |
+| Older small items from earlier sessions, **not rechecked now**: Add-transaction as the first route cannot close after saving; Overview requests the summary when there are no accounts; no CORS for web preview; unknown whether React Native's `fetch` honours `AbortSignal`; the 14-digit cap in `shared/money.ts` is unconfirmed; the module-boundary checker is not built; account rename, archive and delete are deferred. | Each is small but unverified. | Check each, then fix or remove it from this list. |

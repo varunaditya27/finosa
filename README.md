@@ -30,14 +30,14 @@ FinOSA aims to pull that into one picture: what happened, why it matters, what i
 ## Architecture
 
 <p align="center">
-  <img src="docs/diagrams/architecture-overview.png" alt="A React Native mobile app calls a Node.js API over HTTPS, which reads and writes PostgreSQL; a separate Node.js worker polls PostgreSQL to deliver events." width="90%">
+  <img src="docs/diagrams/architecture-overview.png" alt="A React Native mobile app calls a Node.js API over HTTPS, which reads and writes PostgreSQL; a separate Node.js worker polls PostgreSQL to deliver events and calls a small Python service over HTTP." width="90%">
 </p>
 
 One mobile app, one backend and one database, plus a separate worker process that delivers the events saved in the database. Built with TypeScript, Prisma, Zod and npm workspaces. The [System Architecture](docs/03-system-architecture.md) doc has the details and the reasons behind each choice.
 
 ## Status
 
-Early build: a backend in [apps/api](apps/api) stores accounts, income and expense transactions and transfers between accounts in PostgreSQL, can import a CSV file with duplicate checks, and saves an event with each change that affects monthly totals. A separate worker delivers those events and keeps a monthly-totals table that can be checked against the ledger. The mobile app in [apps/mobile](apps/mobile) reads and writes them over the API, imports files, changes categories and checks a balance against a bank statement. Login, direct bank connections and the AI features are not built yet, and nothing here is financial advice. Do not use real financial data with this project.
+Early build: a backend in [apps/api](apps/api) stores accounts, income and expense transactions and transfers between accounts in PostgreSQL, can import a CSV file with duplicate checks, and saves an event with each change that affects monthly totals. A separate worker delivers those events and keeps a monthly-totals table that can be checked against the ledger. The mobile app in [apps/mobile](apps/mobile) reads and writes them over the API, imports files, changes categories and checks a balance against a bank statement. The worker also suggests a category for each uncategorized transaction from fixed rules, and the API lets the user accept, correct or dismiss each suggestion (the app shows the guesses on their own screen). A small Python service in [ml](ml) finds repeating payments, such as a monthly subscription, and the user can confirm or dismiss each one on a second screen. Login, direct bank connections and the other AI features are not built yet, and nothing here is financial advice. Do not use real financial data with this project.
 
 ## Documentation
 

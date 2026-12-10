@@ -24,4 +24,10 @@ describe("loadConfig", () => {
   it("requires a database URL", () => {
     expect(() => loadConfig({})).toThrow();
   });
+
+  it("leaves the ML service address unset unless given, and rejects one that is not a URL", () => {
+    expect(loadConfig({ DATABASE_URL }).ML_SERVICE_URL).toBeUndefined();
+    expect(loadConfig({ DATABASE_URL, ML_SERVICE_URL: "http://127.0.0.1:4320" }).ML_SERVICE_URL).toBe("http://127.0.0.1:4320");
+    expect(() => loadConfig({ DATABASE_URL, ML_SERVICE_URL: "not a url" })).toThrow();
+  });
 });

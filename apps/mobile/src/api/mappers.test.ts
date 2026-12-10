@@ -1,4 +1,13 @@
-import { accountFromJson, categoryFromJson, pageFromJson, previewFromJson, summaryFromJson, transactionFromJson } from "./mappers";
+import {
+  accountFromJson,
+  categoryFromJson,
+  pageFromJson,
+  previewFromJson,
+  repeatingPaymentFromJson,
+  suggestionFromJson,
+  summaryFromJson,
+  transactionFromJson,
+} from "./mappers";
 
 describe("accountFromJson", () => {
   it("turns paise text into exact numbers and keeps the balance", () => {
@@ -157,5 +166,77 @@ describe("previewFromJson", () => {
       { line: 3, status: "error", errors },
     ]);
     expect(preview.counts.new).toBe(1);
+  });
+});
+
+describe("suggestionFromJson", () => {
+  it("flattens the guess and its transaction and makes the amount exact", () => {
+    expect(
+      suggestionFromJson({
+        id: "s1",
+        transactionId: "t1",
+        category: { id: "c1", name: "Food and groceries" },
+        confidence: 0.6,
+        reason: 'description contains "swiggy"',
+        model: "rules",
+        modelVersion: "1",
+        transaction: { kind: "expense", amountMinor: "64900", effectiveDate: "2026-12-05", description: "SWIGGY 4412", merchant: null },
+      }),
+    ).toEqual({
+      id: "s1",
+      transactionId: "t1",
+      kind: "expense",
+      categoryId: "c1",
+      categoryName: "Food and groceries",
+      reason: 'description contains "swiggy"',
+      amount: 64900n,
+      date: "2026-12-05",
+      description: "SWIGGY 4412",
+    });
+  });
+
+  it("shows a transaction without text as an empty description", () => {
+    const s = suggestionFromJson({
+      id: "s1",
+      transactionId: "t1",
+      category: { id: "c1", name: "Shopping" },
+      confidence: 0.4,
+      reason: "r",
+      model: "rules",
+      modelVersion: "1",
+      transaction: { kind: "expense", amountMinor: "100", effectiveDate: "2026-12-05", description: null, merchant: "Amazon" },
+    });
+    expect(s.description).toBe("Amazon");
+  });
+});
+
+describe("repeatingPaymentFromJson", () => {
+  it("keeps what the screen needs and makes the amount exact", () => {
+    expect(
+      repeatingPaymentFromJson({
+        id: "r1",
+        kind: "expense",
+        label: "NETFLIX COM",
+        frequency: "monthly",
+        typicalAmountMinor: "64900",
+        lastDate: "2026-11-14",
+        nextExpectedDate: "2026-12-14",
+        occurrences: 4,
+        confidence: 0.7,
+        reason: "4 payments about 30 days apart",
+        model: "rules",
+        modelVersion: "1",
+        status: "pending",
+      }),
+    ).toEqual({
+      id: "r1",
+      kind: "expense",
+      label: "NETFLIX COM",
+      frequency: "monthly",
+      amount: 64900n,
+      nextDate: "2026-12-14",
+      occurrences: 4,
+      status: "pending",
+    });
   });
 });

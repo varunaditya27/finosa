@@ -17,15 +17,15 @@ The part that emits an event is the **producer**. Parts that react are **consume
 After a transaction is recorded, independent reactions may include:
 
 - recompute a monthly-spending projection;
-- suggest a category (later);
-- update recurring-payment candidates (later);
+- suggest a category (built in M7);
+- update recurring-payment candidates (built in M7);
 - evaluate alert rules (later);
 - generate a grounded insight (later).
 
 Correctness checks, authorization and the core database write stay inside the command's own transaction. Never defer them to an event.
 
 <p align="center">
-  <img src="diagrams/event-flow.svg" alt="Flow from a write request through the transactions service to PostgreSQL, where the change and its outbox row are committed together; a separate outbox worker polls the table and passes each event to the monthly-totals consumer, which rebuilds a derived table, and sets aside events that keep failing." width="100%">
+  <img src="diagrams/event-flow.svg" alt="Flow from a write request through the transactions service to PostgreSQL, where the change and its outbox row are committed together; a separate outbox worker polls the table and passes each event to three consumers (monthly totals, category suggestions and repeat payments), the last of which asks a Python ML service, and sets aside events that keep failing." width="100%">
 </p>
 
 ## 3. Learning stages
@@ -46,10 +46,10 @@ Correctness checks, authorization and the core database write stay inside the co
 
 | Event | Written when | Consumer | Status |
 |---|---|---|---|
-| `transaction.recorded.v1` | A new posted transaction is saved, including the replacement made by a correction | Monthly totals | Built |
+| `transaction.recorded.v1` | A new posted transaction is saved, including the replacement made by a correction | Monthly totals, category suggestions, repeating-payment detection | Built |
 | `transaction.voided.v1` | A correction voids the original | Monthly totals | Built |
 | `category.changed.v1` | A posted transaction's category is set | Monthly totals | Built |
-| `import.completed.v1` | An import batch that kept at least one row is committed | Monthly totals | Built: one event per batch, so a large import rebuilds each month once |
+| `import.completed.v1` | An import batch that kept at least one row is committed | Monthly totals, category suggestions, repeating-payment detection | Built: one event per batch, so a large import rebuilds each month once |
 | `recurring.detected.v1` | A detector confirms a candidate | Notifications | Later |
 | `budget.threshold-crossed.v1` | An evaluator detects a crossing | Alerting | Later |
 
@@ -158,10 +158,10 @@ Current recommendation: neither on day one. Use a PostgreSQL outbox and worker f
 
 ## 12. Folder boundaries
 
-In the code, event contracts are in `modules/transactions/transactions.events.ts`, the outbox code is in `infrastructure/messaging/`, the consumer is in `modules/summaries/`, and the worker is a second entry file, `apps/api/src/worker.ts`, not a separate `apps/worker` package.
+In the code, event contracts are in `modules/transactions/transactions.events.ts`, the outbox code is in `infrastructure/messaging/`, the monthly-totals consumer is in `modules/summaries/`, the category-suggestions consumer is in `modules/suggestions/`, the repeating-payment consumer is in `modules/recurring/`, and the worker is a second entry file, `apps/api/src/worker.ts`, not a separate `apps/worker` package.
 
 <p align="center">
-  <img src="diagrams/event-code-layout.svg" alt="Folders that hold event code: the transactions module defines events, the summaries module holds the consumer, the messaging folder holds the outbox claim and worker loop, and worker.ts starts the worker." width="100%">
+  <img src="diagrams/event-code-layout.svg" alt="Folders that hold event code: the transactions module defines events, the summaries, suggestions and recurring modules each hold a consumer, the messaging folder holds the outbox claim, worker loop and handler combiner, worker.ts starts the worker, and the separate ml folder holds the Python repeat detector." width="100%">
 </p>
 
 ## 13. Definition of done
@@ -230,3 +230,100 @@ The decision is recorded in [ADR 0005](adr/0005-transactional-outbox.md). This s
 **Wake-up measured (2026-12-09).** In the benchmark, the wait from saving an event to its handler starting was a median of 540 ms (95th percentile 919 ms, max 931 ms) with the poll alone and 6 ms (7 ms, 17 ms) with the listener. With the real API and worker, 10 spaced transactions waited 4 to 15 ms before being claimed (median 5 ms). After the listener's connection was killed from inside PostgreSQL it was back within seconds, and the next transaction was claimed 26 ms after the request was sent. The multi-process drill passed again with a listener in every worker, including a hard kill of one. Every worker hears every signal, so under load workers claim many small batches instead of fewer full ones (about 800 claims per worker against about 100), with throughput unchanged.
 
 Still to build: nothing in M6. M8 compares RabbitMQ and Kafka (ADR 0006).
+
+## 16. Built in M7: a second consumer
+
+**One handler per event type.** The worker looks up a single handler for each event type, and `transaction.recorded.v1` already had one. `combineHandlers` (`infrastructure/messaging/combine-handlers.ts`) joins the consumers of one type into one handler that runs them in order: monthly totals first, then category suggestions, then repeating-payment detection when `ML_SERVICE_URL` is set. Each consumer has its own name in `processed_events`. If the second one fails, the event is retried, the first finds its inbox row and skips, and only the failed one runs again. Totals therefore never wait for a suggestion on the first attempt.
+
+**The limit.** A consumer that keeps failing holds the event back from every consumer after it, and the event is quarantined for all of them once its attempts run out. Giving each consumer its own progress through the outbox, as Kafka does with consumer groups, would remove this. It means a schema change and a rewrite of the claim logic measured in M6, so it is deferred to M8 and ADR 0006 (not written yet), where the transports are compared.
+
+**Check by hand (2026-12-10).** With the real API and worker as separate processes, three expenses were recorded over HTTP. Two got pending suggestions and one, with text no rule knows, got none. Accepting one and correcting the other moved their amounts into the right category totals through `category.changed.v1`. A second accept answered 409. All five events were delivered and neither log held a warning or an error.
+
+## 17. Built in M7: a consumer that calls another program
+
+**What it does.** `modules/recurring/recurring.consumer.ts` handles `transaction.recorded.v1` and `import.completed.v1`. For a recorded transaction it takes the row's `payee_key` and loads that user's posted payments of the same kind to the same payee, from the year before the newest one. For an import it does the same for each payee in the batch. If a payee has fewer than three payments it asks nothing. Otherwise it sends the dates and amounts to the Python service and stores the answer as a candidate. A new answer refreshes a pending or confirmed candidate and never touches a dismissed one.
+
+**The call stays outside the database transaction.** Reading and the HTTP call happen first. Only then does a short database transaction record the inbox row and write the candidates, so a slow service cannot hold a database connection open. A repeated event is skipped before any call is made.
+
+**Failure rules.** A service that is unreachable, too slow (5 second timeout) or answering 5xx throws an ordinary error, so the outbox retries with growing waits and the event is not marked handled. A 4xx, a reply that is not JSON or a reply of the wrong shape throws `PermanentFailure`, because retrying cannot change the answer, and the event is quarantined. With `ML_SERVICE_URL` unset the consumer is not registered and the worker logs a warning, so totals and category suggestions run without Python.
+
+**Check by hand (2026-12-10).** With the real API, worker and Python service running as separate processes: two payments to one payee produced no candidate and no call; the third produced a pending monthly candidate. With the Python service stopped, a fourth payment still saved with a 201, the worker logged a warning for each failed attempt (error class `TypeError`, which is what `fetch` throws for a refused connection) and retried. After the service was restarted the event was delivered on its fifth attempt and the candidate showed four payments. Neither log held an error.
+
+**Limits.** An import makes one sequential call per payee that has enough history. At the 1,000-row cap this took 2.8 seconds against a 30 second lease (section 18), so it is not a problem today, but a higher cap would need a batch endpoint or parallel calls. The threshold of three is repeated in the TypeScript and in the Python and must be kept equal by hand.
+
+## 18. Scale check (M7, 2026-12-10)
+
+**What this is.** The M7 features measured against a database about 200 times larger than a normal development one. It is a local, single-machine test with invented data, so use it to compare changes and to find weak spots, not to promise capacity.
+
+**Setup.** A throwaway PostgreSQL 18.6 container (`apps/api/scripts/bench/scale-db.sh`, capped at 6 GB and 8 CPUs, with production-like memory settings that were not tuned) holding 50,000 users and 10.6 million transactions, 212 per user over a year: monthly bills (some with amounts that vary more than the detector allows), weekly items, one-off shops and payments to people. Seeding took 5 minutes. The `transactions` table is 4,000 MB, of which the rows are 1,742 MB; the payee-key index is 777 MB, the user and date index 1,004 MB, the primary key 319 MB. The machine has 16 CPUs and 22 GB of memory with no other containers running, so the whole database fits in memory: **every number below is a warm-cache number**, and a cold-cache run was not done. The Python service ran with 4 processes on the same machine, so there is no network latency. Each figure comes from one run; run-to-run variation was not measured.
+
+**How to repeat it.** From `apps/api`: `scripts/bench/scale-db.sh start`, apply the migrations to `finosa_scale`, `npm run bench:scale:seed -- --users 50000`, then `npm run bench:scale -- sizes | lookups | rekey | lists | load | paced | wait | import`. The script refuses to run against any database but `finosa_scale`. `rekey` drops and rebuilds the payee-key column, so reseed if it is interrupted. The pipeline phases need real worker processes and the Python service started by hand, as in section 17.
+
+**The repeat detector's database lookup** (one payee's payments, the exact query the worker runs):
+
+| Clients at once | Lookups per second | p50 | p95 | p99 |
+|---|---|---|---|---|
+| 1 | 1,222 | 0.7 ms | 1.4 ms | 2.2 ms |
+| 16 | 8,469 | 1.5 ms | 3.6 ms | 5.7 ms |
+| 32 | 9,301 | 2.9 ms | 6.1 ms | 7.9 ms |
+
+The plan uses the payee-key index and the query itself runs in 0.2 ms. These times include the Prisma client.
+
+**Changing the payee-cleaning rules, first design** (the key was a stored generated column, rebuilt over 10.6 million rows): dropping the column took 0.5 s, adding it back took **218.9 s**, and a plain read that arrived 2 seconds in waited **214 s**, so the table was unavailable for reads and writes for about 3.6 minutes. Rebuilding the index took 15.6 s and blocked writes (a write waited 13.6 s) but not reads. This is why the column was changed; section 19 has the fix and its measurements.
+
+**The review lists** (called at the repository level, 16 at once, after seeding 509,927 suggestions and 260,028 candidates):
+
+| List | Calls per second | p50 | p95 | p99 |
+|---|---|---|---|---|
+| Suggestions, typical user (about 10 pending) | 1,755 | 7.9 ms | 14.7 ms | 20.2 ms |
+| Suggestions, one user with 10,000 pending | 139 | 108.8 ms | 172.3 ms | 186.1 ms |
+| Candidates, typical user | 3,686 | 4.0 ms | 8.4 ms | 10.6 ms |
+| Candidates, one user with 10,000 pending | 847 | 17.9 ms | 29.6 ms | 33.0 ms |
+
+The suggestion list is slower because it sorts by the transaction's date, which lives on another table, and no index supports that order.
+
+**Saving a transaction** through the real service, with the table at 10.6 million rows: 828 to 896 per second at 16 at once, p50 16 ms, p99 45 to 51 ms. Paced at 100 per second the p50 was 6.1 ms. The write includes its outbox row.
+
+**The worker and the Python service** (real processes):
+
+| Test | Result |
+|---|---|
+| 1 worker, 10,000 queued events | 56.4 events per second (177 s) |
+| 4 workers, 50,000 queued events | 135.1 events per second (370 s), 2.4 times one worker, not 4 times |
+| 1 worker without the Python step | 98.6 events per second, about 10 ms an event; the repeat step adds about 7.6 ms |
+| Python service alone, 1 client | p50 1.1 ms for 3 to 52 payments, 3.5 ms for 1,000 |
+| Python service alone, 16 clients | 3,235 to 4,176 requests per second |
+| Steady 100 saves per second for 60 s, 4 workers | saved to fully handled: p50 21 ms, p95 31 ms, p99 240 ms, max 441 ms |
+| Overload, 200 saves per second for 30 s | saving stayed fast (p50 6.8 ms); the last event was fully handled 8.6 s after it was saved (about 157 per second over the whole run); wait p50 983 ms, p95 7.1 s; everything drained by itself |
+| Import of 1,000 rows, all different payees with history | committed in 1.0 s; the worker handled the event in 2.8 s (lease 30 s), made 1,000 candidates, one attempt |
+
+In every pipeline run all events were delivered, none was retried and none was quarantined. Memory: about 300 MB per worker (1,223 MB for four) and 279 MB for the Python service's 7 processes.
+
+**What it shows.** The lookup, the writes and the candidate list scale comfortably to this size. The Python service is nearly idle: the repeat step costs 7.6 ms an event mostly in database round trips around the call, not in the call. Saving stays fast when the reactions fall behind, which is the point of the outbox. The weak spots are the rule-change migration (an outage of minutes), the suggestion list for a user with a very long backlog, and worker scaling that falls short of linear.
+
+**What it does not show.** Cold-cache behaviour, the API serving requests while the worker runs, real network latency, real statement text, more than one run of anything, or why four workers give 2.4 times and not 4 times (database contention is a guess I did not test). The load test dates its new transactions on consecutive days, which breaks monthly patterns, so it measures the cost of detection and not its results. The seed estimate I made beforehand (8 to 12 GB) was wrong: the database is about 4 GB.
+
+## 19. Changing the payee-cleaning rules without downtime (2026-12-10)
+
+**The problem.** The scale check (section 18) showed that changing the rules for a stored generated column rewrites every row under a lock that blocks reads and writes: 219 s at 10.6 million rows, growing with the table.
+
+**The design.** Migration `payee_key_plain_column` turns the column into a plain one (`ALTER COLUMN ... DROP EXPRESSION`, which keeps the stored values and the index). A function `payee_key_of(kind, merchant, description)` says which rows have a key (income and expense, never a transfer leg), and a trigger `transactions_set_payee_key` fills the key on insert and whenever `kind`, `merchant` or `description` is set. An update that sets only `payee_key` does not fire the trigger, which is how the backfill rewrites old rows. A key written by hand on insert is overwritten.
+
+**How to change the rules.**
+1. Write a migration that does `CREATE OR REPLACE FUNCTION clean_payee(...)` with the new rules. It is instant. From that moment every new or edited row uses the new rules; older rows keep their old keys.
+2. Run `npm run backfill:payee-key` (optionally `-- --batch 5000`). It walks the table in primary-key order, one short statement per batch, and rewrites only rows whose key differs. It can be stopped and started again, and a second run changes nothing.
+3. Until it finishes, a payee can have a mix of old and new keys, so the repeat detector may miss or split it. Run it soon after the migration.
+4. Repeating-payment candidates are stored under the payee key they were found with, and the backfill does not touch them. After a rule change, a payee whose key changed keeps its old candidate (pending, confirmed or dismissed) and gets a second one the next time it is detected, so a dismissed payee can come back. There is no step for this yet.
+
+**Measured at 10.6 million rows** (same setup and caveats as section 18; one run each):
+
+| Step | Result |
+|---|---|
+| Convert the generated column to a plain one with the trigger | under 1 s, no read or write waited (the old rebuild took 219 s and blocked both) |
+| Replace `clean_payee` with a rule that drops four more words | 0.00 s |
+| Backfill of 1,247,692 changed rows (11.7% of the table), batches of 5,000 | 356 s, 2,140 batches |
+| Edit one transaction while it ran | p50 1.3 ms, p95 14.2 ms, p99 18.2 ms, **max 2.0 s** (90,490 edits) |
+| Payee lookup while it ran | p50 0.8 ms, p99 1.8 ms, max 75.7 ms (119,924 lookups) |
+| Table size before and after | 1,761 MB to 1,959 MB; the index 591 MB to 756 MB, until vacuum reclaims the dead rows |
+
+**What it does not show.** One edit waited 2.0 s and I did not find out why (a checkpoint, vacuum or a lock held by a batch are all possible); a smaller batch size was not tried; the extra space was not measured after vacuum; counting stale rows beforehand is a 17 s full scan, so the script does not do it; and 754 rows fewer changed than counted because the edit probe re-saved them and the trigger fixed them first. The backfill also writes to the write-ahead log, so a replica or backup would see about 1.2 million updates.

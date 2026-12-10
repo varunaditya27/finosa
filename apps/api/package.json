@@ -14,7 +14,10 @@
     "db:generate": "node --env-file=.env ../../node_modules/prisma/build/index.js generate",
     "db:migrate": "node --env-file=.env ../../node_modules/prisma/build/index.js migrate dev",
     "db:deploy": "node --env-file=.env ../../node_modules/prisma/build/index.js migrate deploy",
-    "db:seed": "node --env-file=.env ../../node_modules/prisma/build/index.js db seed"
+    "db:seed": "node --env-file=.env ../../node_modules/prisma/build/index.js db seed",
+    "backfill:payee-key": "tsx --env-file=.env scripts/backfill-payee-key.ts",
+    "bench:scale:seed": "tsx --env-file=.env scripts/bench/scale-seed.ts",
+    "bench:scale": "tsx --env-file=.env scripts/bench/scale.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.10",

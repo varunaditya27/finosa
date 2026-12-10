@@ -35,7 +35,7 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 | **Inbox table** | A table where a consumer notes which event ids it has handled, so a repeated event is skipped. It is written in the same database transaction as the work. In FinOSA it is `processed_events`. |
 | **Row lock and `SKIP LOCKED`** | A row lock reserves a database row while one transaction uses it. `SKIP LOCKED` lets a second worker pass over reserved rows instead of waiting, so two workers never take the same event. See the [PostgreSQL SELECT reference](https://www.postgresql.org/docs/current/sql-select.html). |
 | **Advisory lock** | A lock whose meaning the program chooses, held by PostgreSQL until the transaction ends. FinOSA locks "this user, this account, this month" so two workers do not rebuild the same month at once. The database does not enforce it: only code that asks for the lock is held back. See [Explicit Locking](https://www.postgresql.org/docs/current/explicit-locking.html). |
-| **Database trigger** | A rule stored in the database that runs by itself when a row is inserted, changed or deleted. FinOSA uses one to send the wake-up signal whenever outbox rows are committed. It lives in hand-written migration SQL. |
+| **Database trigger** | A rule stored in the database that runs by itself when a row is inserted, changed or deleted. FinOSA uses one to send the wake-up signal whenever outbox rows are committed, and one to keep each transaction's payee key up to date. It lives in hand-written migration SQL. |
 | **Backlog** | The events waiting in the outbox. Its size, and the age of the oldest one, show whether the worker keeps up. |
 | **Rebuild (replay)** | Clearing a derived table and computing it again from the ledger. It never re-runs the original money writes. |
 | **Retention** | How long old records are kept before they are deleted. FinOSA deletes delivered events after 7 days. |
@@ -55,6 +55,18 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 | **Retraining** | Rebuilding a model from all examples so far, then testing it before it replaces the old one. |
 | **Held-back test set** | Examples kept out of training, used only to score a model honestly. |
 | **SLM** | Small language model: a compact chat-style AI that can run on one machine. |
+| **Suggestion** | A guess the system makes for the user to review, such as "this 342 rupee payment to SWIGGY is probably Food". It is stored apart from the real transaction and changes no total until the user accepts it. |
+| **Precision and coverage** | Two ways to score a suggester. Precision is how often a suggestion is right when one is made. Coverage is how often one is made when it should be. A suggester that guesses rarely can have high precision and low coverage. |
+| **Row lock** | A hold a database puts on one row so that others who want to change it wait their turn. `SELECT ... FOR UPDATE` takes it. Used so that accepting a suggestion cannot overwrite a category the user set a moment earlier. |
+| **Claim** | Changing a row from "pending" to something else with a condition that only one caller can satisfy, so that of two simultaneous taps only one counts. |
+| **Fan-out** | One event reaching several consumers, such as a recorded transaction updating totals and also getting a suggestion. |
+| **Payee** | Whoever the money goes to or comes from, such as a shop, a landlord or an employer. |
+| **Payee key** | A payee's name boiled down so the same payee always looks the same: `NETFLIX COM 4421 MUMBAI` and `Netflix.com 7710` both become `netflix com`. Used to group payments. |
+| **Generated column** | A column the database fills in by itself from other columns of the same row. Code cannot write to it, so it cannot be wrong or forgotten. FinOSA first used one for the payee key, then replaced it with a trigger because changing a generated column's rules locks the whole table. |
+| **Repeating payment** | Money that moves on a steady rhythm to or from the same payee, such as rent on the 1st or a subscription every month. |
+| **Candidate** | A repeating payment the system thinks it found. It stays a guess until the user confirms or dismisses it. |
+| **Gap** | The number of days between two neighbouring payments to the same payee. Monthly payments have gaps of about 30 days. |
+| **Tolerance** | How far an amount or a gap may stray and still count as the same. A 10% tolerance on 649 rupees accepts 584 to 714. |
 | **Type stripping** | Node removing TypeScript type labels at run time so a `.ts` file runs directly. It does not check types. |
 | **Typeface** | A named design of letters and digits, such as Petrona or Familjen Grotesk. In everyday speech, "font". |
 | **Tabular numerals** | Digits that all take the same width, so figures in a column line up (1,111.11 sits exactly above 8,888.88). Without them, a narrow "1" shifts the digits beside it. |
@@ -64,3 +76,4 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 - Transactional outbox: [microservices.io](https://microservices.io/patterns/data/transactional-outbox)
 - Idempotency keys: [Stripe API docs](https://docs.stripe.com/api/idempotent_requests)
 - ADRs: [adr.github.io](https://adr.github.io)
+- Row locks and what a waiting update sees: [PostgreSQL explicit locking](https://www.postgresql.org/docs/current/explicit-locking.html) and [transaction isolation](https://www.postgresql.org/docs/current/transaction-iso.html)

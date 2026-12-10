@@ -2,7 +2,7 @@
 
 # Product Requirements
 
-Status: draft. Release v0.1 is a working financial-data foundation with reliable event delivery (roadmap M0 to M6), not an AI adviser.
+Status: draft. Release v0.1 is a working financial-data foundation with reliable event delivery (roadmap M0 to M6), not an AI adviser. Rule-based category suggestions and repeating-payment detection (M7) are built on top and shown under "Next"; the app shows each on its own screen.
 
 </div>
 
@@ -24,13 +24,13 @@ A dependable way to enter or import personal transactions and understand spendin
 | Manual transactions | Yes | | |
 | CSV import with preview | One FinOSA template: 5 columns, 1,000 rows, 1 MB | More formats | Aggregator integrations, after evaluation |
 | Duplicate detection | Yes, with review | Better cross-file matching | Bank-specific parsing |
-| Category editing | Yes | Rule-based suggested categories (M7) | Personalized classification |
+| Category editing | Yes | Rule-based suggested categories (M7, built) | Personalized classification |
 | Transfers between own accounts | Yes, after the basic slice works (M4) | | |
 | Corrections by void and replace | Yes | | |
 | Events and outbox worker | Yes (M5 and M6) | | |
 | Login for real users | No (local test user) | Separate milestone before real data or hosting | |
 | Dashboard | Balances, month and category totals | Trends | Predictive cash flow |
-| Recurring-transaction insights | | Rule-based detection | Learned scorer on top of the rules |
+| Recurring-transaction insights | | Rule-based detection (M7, built) | Learned scorer on top of the rules |
 | Budget alerts | | Optional | Adaptive alerts |
 | AI assistant | No | No | Read-only assistant (M10), then proposed actions with confirmation |
 | Payment initiation | No | No | Out of scope until separately justified |
@@ -142,6 +142,8 @@ All paths except `/health` sit under a version prefix, `/api/v1`, so a later bre
 - `POST /api/v1/transfers`
 - `POST /api/v1/imports/preview`, `POST /api/v1/imports/commit`
 - `GET /api/v1/summaries/monthly?month=YYYY-MM[&accountId=...]`
+- `GET /api/v1/suggestions`, `POST /api/v1/suggestions/:id/accept`, `POST /api/v1/suggestions/:id/correct`, `POST /api/v1/suggestions/:id/dismiss`
+- `GET /api/v1/recurring[?status=pending|confirmed]`, `POST /api/v1/recurring/:id/confirm`, `POST /api/v1/recurring/:id/dismiss`
 
 The transaction list takes `accountId`, `categoryId` or `uncategorized=true` (not both), `from`, `to`, `limit` and `cursor`, and every page also returns `totals` (count, income and expense) for the whole filter, not just the page. Account responses include `balanceMinor`, and `GET /api/v1/categories` lists the user's categories by name. The balance is calculated, never stored: opening balance plus posted income minus posted expense, counting the opening date and later. `GET /api/v1/accounts/:id/balance?asOf=YYYY-MM-DD` gives the same balance counting only up to and including that day, so it can be checked against a bank statement; a date before the opening date is 422. The monthly summary returns income, expense and expense per category (with an `Uncategorized` bucket) for posted transactions from the first to the last day of the month. It counts all of the user's accounts unless `accountId` is given, and ignores opening dates. Amounts are text, in paise.
 
@@ -150,6 +152,8 @@ The transaction list takes `accountId`, `categoryId` or `uncategorized=true` (no
 `POST /api/v1/imports/commit` takes `{ accountId, csv, keepLines }` and an `Idempotency-Key` header. `keepLines` lists the spreadsheet lines to save (the header is line 1), so a flagged duplicate is saved only when the user keeps it on purpose. The server reads and checks the file again and answers 422 for any line that is missing or has errors, then saves the batch and the chosen rows (origin `csv`, no category) in one step and answers 201 with the batch and its counts. The same key with the same request returns the first result and saves nothing more; the same key with a different account, file or line list is 422. Importing a file that was imported before is allowed, because the preview already flags every row of it.
 
 `POST /api/v1/transfers` takes `{ fromAccountId, toAccountId, amountMinor, effectiveDate, description? }` and an `Idempotency-Key` header, and answers 201 with the transfer. It writes both legs together, answers 422 for the same account on both sides, an unknown account, or a date before either account's opening date, and the same key with the same request returns the first result while a different request is 422. Transfers are left out of income, expense and the monthly summary, and are never "uncategorized". Across all accounts the list shows each transfer once, as its sending leg; filtered to one account it shows that account's own leg. Each such row carries `transferId` and `counterpartAccountId`. A transfer leg cannot be given a category or corrected yet (409). `PATCH /api/v1/transactions/:id` takes only `{ categoryId }` (an id, or `null` to clear it), needs no `Idempotency-Key` because repeating it changes nothing more, and answers 409 for a voided transaction and 422 for a category of the other direction; amount, date and account corrections use a separate void-and-replace call, `POST /api/v1/transactions/:id/corrections`, which needs an `Idempotency-Key` header and answers 409 for a transaction that is already voided. Define validation and error formats before implementing. Mutating endpoints should accept idempotency keys where needed.
+
+Suggestions and repeating payments are guesses kept apart from the ledger. `GET /api/v1/suggestions` lists up to 100 pending category suggestions, newest transaction first. Accept and correct (body `{ categoryId }`) set the transaction's category the same way `PATCH /api/v1/transactions/:id` does, and dismiss leaves it uncategorized. A suggestion that was already resolved, or whose transaction was categorized or voided meanwhile, answers 409. `GET /api/v1/recurring` lists up to 100 candidates, due soonest first (`pending` by default; dismissed ones are never listed). Confirm and dismiss only record the user's answer. Both groups of routes answer 404 for an id that is malformed, missing or another user's. The design is in [AI and ML Design](07-ai-ml-design.md), sections 11 and 12.
 
 ## 9. Non-goals for v0.1
 

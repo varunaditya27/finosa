@@ -38,6 +38,8 @@ export default function RootLayout() {
           <Stack.Screen name="import" options={{ presentation: "modal" }} />
           <Stack.Screen name="change-category" options={{ presentation: "modal" }} />
           <Stack.Screen name="check-balance" options={{ presentation: "modal" }} />
+          <Stack.Screen name="category-guesses" options={{ presentation: "modal" }} />
+          <Stack.Screen name="repeating-payments" options={{ presentation: "modal" }} />
         </Stack>
       </LedgerProvider>
     </QueryClientProvider>

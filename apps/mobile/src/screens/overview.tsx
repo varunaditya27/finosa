@@ -2,12 +2,15 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { useAccounts } from "@/api/accounts";
+import { useRepeatingPayments } from "@/api/recurring";
+import { useSuggestions } from "@/api/suggestions";
 import { useMonthlySummary } from "@/api/summaries";
 import { AppText } from "@/components/app-text";
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { EmptyState } from "@/components/empty-state";
 import { FocusPressable } from "@/components/focus-pressable";
+import { Icon } from "@/components/icon";
 import { IconButton } from "@/components/icon-button";
 import { ErrorState, LoadingState } from "@/components/query-status";
 import { Screen } from "@/components/screen";
@@ -22,6 +25,8 @@ export function Overview() {
   const { data: accounts, error: accountsError, refetch: refetchAccounts } = useAccounts();
   const summaryQuery = useMonthlySummary(month, (accounts?.length ?? 0) > 0);
   const summary = summaryQuery.data;
+  const guesses = useSuggestions().data?.length ?? 0;
+  const repeats = useRepeatingPayments("pending").data?.length ?? 0;
 
   return (
     <Screen title="Overview" action={{ label: "Add", onPress: () => router.push("/add-transaction") }}>
@@ -33,6 +38,12 @@ export function Overview() {
         </EmptyState>
       ) : (
         <>
+          {guesses > 0 ? (
+            <Waiting text={`${guesses} category ${guesses === 1 ? "guess" : "guesses"} to check`} onPress={() => router.push("/category-guesses")} />
+          ) : null}
+          {repeats > 0 ? (
+            <Waiting text={`${repeats} repeating ${repeats === 1 ? "payment" : "payments"} to check`} onPress={() => router.push("/repeating-payments")} />
+          ) : null}
           <View style={styles.monthRow}>
             <IconButton icon="chevron-left" label="Previous month" onPress={() => setMonth(addMonths(month, -1))} />
             <AppText variant="heading" role="heading">
@@ -131,7 +142,26 @@ export function Overview() {
   );
 }
 
+function Waiting({ text, onPress }: { text: string; onPress: () => void }) {
+  return (
+    <FocusPressable role="button" onPress={onPress} style={({ pressed }) => [styles.waiting, { opacity: pressed ? 0.7 : 1 }]}>
+      <AppText variant="bodyStrong">{text}</AppText>
+      <Icon name="chevron-right" color={colors.muted} />
+    </FocusPressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  waiting: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: colors.mint,
+    borderRadius: radius.control,
+    borderCurve: "continuous",
+    paddingHorizontal: spacing.md,
+    minHeight: 56,
+  },
   monthRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   section: { gap: spacing.sm },
   summary: { gap: spacing.xs },
