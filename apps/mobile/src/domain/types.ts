@@ -35,3 +35,34 @@ export const ACCOUNT_TYPE_LABEL: Record<AccountType, string> = {
   cash: "Cash",
   other: "Other",
 };
+
+/** A guess at a transaction's category, waiting for the person's answer. */
+export type Suggestion = {
+  id: string;
+  transactionId: string;
+  kind: TxKind;
+  categoryId: string;
+  categoryName: string;
+  reason: string;
+  /** Whole paise. */
+  amount: bigint;
+  date: string;
+  description: string;
+};
+
+export type Frequency = "weekly" | "monthly";
+
+export const FREQUENCY_LABEL: Record<Frequency, string> = { weekly: "every week", monthly: "every month" };
+
+/** A payment the server noticed coming back on a regular schedule. */
+export type RepeatingPayment = {
+  id: string;
+  kind: TxKind;
+  label: string;
+  frequency: Frequency;
+  /** Whole paise. */
+  amount: bigint;
+  nextDate: string;
+  occurrences: number;
+  status: "pending" | "confirmed";
+};

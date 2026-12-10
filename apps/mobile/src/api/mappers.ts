@@ -1,5 +1,5 @@
 import type { Duplicate, ImportBatch, ImportedRow, ImportPreview, PreviewRow } from "@/domain/imports";
-import type { Account, AccountType, Category, Transaction, TransferKind, TxKind } from "@/domain/types";
+import type { Account, AccountType, Category, Frequency, RepeatingPayment, Suggestion, Transaction, TransferKind, TxKind } from "@/domain/types";
 
 export type AccountJson = {
   id: string;
@@ -109,4 +109,54 @@ export const previewFromJson = (json: ImportPreviewJson): ImportPreview => ({
     const { amountMinor, ...rest } = row.row;
     return { ...row, row: { ...rest, amount: BigInt(amountMinor) } };
   }),
+});
+
+export type SuggestionJson = {
+  id: string;
+  transactionId: string;
+  category: { id: string; name: string };
+  confidence: number;
+  reason: string;
+  model: string;
+  modelVersion: string;
+  transaction: { kind: TxKind; amountMinor: string; effectiveDate: string; description: string | null; merchant: string | null };
+};
+
+export const suggestionFromJson = (json: SuggestionJson): Suggestion => ({
+  id: json.id,
+  transactionId: json.transactionId,
+  kind: json.transaction.kind,
+  categoryId: json.category.id,
+  categoryName: json.category.name,
+  reason: json.reason,
+  amount: BigInt(json.transaction.amountMinor),
+  date: json.transaction.effectiveDate,
+  description: json.transaction.description ?? json.transaction.merchant ?? "",
+});
+
+export type RepeatingPaymentJson = {
+  id: string;
+  kind: TxKind;
+  label: string;
+  frequency: Frequency;
+  typicalAmountMinor: string;
+  lastDate: string;
+  nextExpectedDate: string;
+  occurrences: number;
+  confidence: number;
+  reason: string;
+  model: string;
+  modelVersion: string;
+  status: "pending" | "confirmed";
+};
+
+export const repeatingPaymentFromJson = (json: RepeatingPaymentJson): RepeatingPayment => ({
+  id: json.id,
+  kind: json.kind,
+  label: json.label,
+  frequency: json.frequency,
+  amount: BigInt(json.typicalAmountMinor),
+  nextDate: json.nextExpectedDate,
+  occurrences: json.occurrences,
+  status: json.status,
 });

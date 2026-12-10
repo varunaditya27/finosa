@@ -6,7 +6,7 @@
  *   2. In apps/mobile: E2E_API_URL=http://127.0.0.1:3112 npx jest src/api/end-to-end
  */
 import http from "node:http";
-import { apiFetch } from "./client";
+import { ApiError, apiFetch } from "./client";
 import { defaultKeptLines } from "@/domain/imports";
 import { createKeyKeeper } from "./idempotency";
 import {
@@ -14,6 +14,8 @@ import {
   categoryFromJson,
   pageFromJson,
   previewFromJson,
+  repeatingPaymentFromJson,
+  suggestionFromJson,
   summaryFromJson,
   transactionFromJson,
   type AccountJson,
@@ -21,6 +23,8 @@ import {
   type ImportBatchJson,
   type ImportPreviewJson,
   type MonthlySummaryJson,
+  type RepeatingPaymentJson,
+  type SuggestionJson,
   type TransactionJson,
   type TransactionPageJson,
 } from "./mappers";
@@ -218,5 +222,19 @@ function realFetch(input: string | URL | Request, init: RequestInit = {}): Promi
 
     const summary = summaryFromJson(await apiFetch<MonthlySummaryJson>(`/api/v1/summaries/monthly?month=${year}-04`));
     expect(summary).toMatchObject({ income: 0n, expense: 0n });
+  });
+
+  it("reads the guess and repeating-payment lists, and answers 404 for an id that is not there", async () => {
+    // The worker makes the guesses, so a bare server may have none; whatever it returns must still go through the mappers.
+    const suggestions = (await apiFetch<{ items: SuggestionJson[] }>("/api/v1/suggestions")).items.map(suggestionFromJson);
+    for (const s of suggestions) expect(typeof s.amount).toBe("bigint");
+    for (const status of ["pending", "confirmed"]) {
+      const payments = (await apiFetch<{ items: RepeatingPaymentJson[] }>(`/api/v1/recurring?status=${status}`)).items.map(repeatingPaymentFromJson);
+      for (const p of payments) expect(typeof p.amount).toBe("bigint");
+    }
+
+    const missing = "00000000-0000-7000-8000-000000000999";
+    await expect(apiFetch(`/api/v1/suggestions/${missing}/accept`, { method: "POST" })).rejects.toMatchObject({ status: 404 });
+    await expect(apiFetch(`/api/v1/recurring/${missing}/confirm`, { method: "POST" })).rejects.toBeInstanceOf(ApiError);
   });
 });

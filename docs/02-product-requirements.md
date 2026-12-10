@@ -2,7 +2,7 @@
 
 # Product Requirements
 
-Status: draft. Release v0.1 is a working financial-data foundation with reliable event delivery (roadmap M0 to M6), not an AI adviser. Rule-based category suggestions and repeating-payment detection (M7) are built on top and shown under "Next"; the app has no screen for them yet.
+Status: draft. Release v0.1 is a working financial-data foundation with reliable event delivery (roadmap M0 to M6), not an AI adviser. Rule-based category suggestions and repeating-payment detection (M7) are built on top and shown under "Next"; the app shows each on its own screen.
 
 </div>
 

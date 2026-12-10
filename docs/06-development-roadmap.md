@@ -106,7 +106,7 @@ Then add event-based reactions, first in process for learning, then durable. Int
 - Tests on synthetic labeled examples and a basic quality measure.
 - The Python ML service in `ml/`, called by the worker after `transaction.recorded.v1` (needs M6). Design in [AI and ML Design](07-ai-ml-design.md).
 
-**Built (branch `intelligence`):** rule-based category suggestions, with a table, a worker consumer and routes to list, accept, correct and dismiss; repeating-payment detection, with a payee key computed by the database, a Python 3.12 service in `ml/`, a worker consumer, a candidates table and routes to list, confirm and dismiss. Details in [AI and ML Design](07-ai-ml-design.md), sections 11 and 12. **Not built:** a learned model, and the screens in the app (held back until the app has run on a phone against the real backend).
+**Built (branch `intelligence`):** rule-based category suggestions, with a table, a worker consumer and routes to list, accept, correct and dismiss; repeating-payment detection, with a payee key computed by the database, a Python 3.12 service in `ml/`, a worker consumer, a candidates table and routes to list, confirm and dismiss. Details in [AI and ML Design](07-ai-ml-design.md), sections 11 and 12. The app shows both on their own screens, reached from cards on Overview that appear only when something is waiting: category guesses (accept, change or dismiss) and repeating payments (confirm or dismiss, with the confirmed ones listed below). They were checked in the browser build against the real API, worker and Python service, not on a phone. **Not built:** a learned model.
 
 **Learn:** separating probabilistic inference from deterministic financial computation, event-triggered processing, measuring quality.
 
@@ -191,7 +191,7 @@ Answer from first principles before moving on:
 
 ## 7. Next actions
 
-1. M7, first intelligence. M6 is merged (PR 7). Category suggestions and repeating-payment detection are built on branch `intelligence` and still need review and a pull request. A learned model and the app screens remain.
+1. M7, first intelligence. M6 is merged (PR 7). Category suggestions, repeating-payment detection and their two app screens are built on branch `intelligence` and still need review and a pull request. A learned model remains.
 2. The login milestone, before any real data or hosting.
 
 ## 8. Known gaps
@@ -257,6 +257,9 @@ Recorded so that a later session can pick them up. Last updated 2026-12-10, afte
 | Gap | Why it matters | To close it |
 |---|---|---|
 | The app has not run on a phone against the real backend since M4. | Everything since is checked only by tests and by hand over HTTP. | Run it on a phone and fix what breaks. |
-| The app has no screens for suggestions or repeating payments. | The features are invisible to a user. | Build them after the phone run. |
+| The two M7 screens were checked only in the browser build (phone-sized window) with the real stack, never on a phone. Touch behaviour, sheet gestures and fonts on a device are unverified. | A device may show problems the browser did not. | Include them in the phone run. |
+| A repeating payment's label is the raw text of its latest payment, for example `NETFLIX COM 1188 PUNE` with a store number and a city. | The name shown to the user is untidy and can change from month to month. | Show a cleaned name, or the most common text. |
+| A repeating payment's "next about" date can already be in the past (a confirmed payment due on 3 Dec still said so on 10 Dec). | The screen shows a due date that has passed with no sign that a payment is overdue. | Decide what an overdue payment should say. |
+| A confirmed repeating payment cannot be taken back, and a dismissed one is never shown again. The Overview cards count at most 100, because the lists stop there. | A wrong tap cannot be undone from the app. | Add an undo, and a paged list. |
+| The API sends no cross-origin headers, so the web preview cannot call it from a browser (the screens check used a throwaway proxy). | Only matters if the web build is ever used for real. | Decide whether to support the web build. |
 | Older small items from earlier sessions, **not rechecked now**: Add-transaction as the first route cannot close after saving; Overview requests the summary when there are no accounts; no CORS for web preview; unknown whether React Native's `fetch` honours `AbortSignal`; the 14-digit cap in `shared/money.ts` is unconfirmed; the module-boundary checker is not built; account rename, archive and delete are deferred. | Each is small but unverified. | Check each, then fix or remove it from this list. |
-| The two diagrams in doc 05 (event flow and code layout) do not show the suggestion and repeating-payment consumers. | The pictures are out of date with the text. | Redraw with the diagram skill after choosing colors and format. |

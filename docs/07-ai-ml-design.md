@@ -2,7 +2,7 @@
 
 # AI and ML Design
 
-Status: decisions recorded. The first slices are built (roadmap M7): category suggestions from fixed rules, and repeating-payment detection in a Python service, both stored apart from the ledger and reviewed through the API. No learned model and no screen in the app exist yet.
+Status: decisions recorded. The first slices are built (roadmap M7): category suggestions from fixed rules, and repeating-payment detection in a Python service, both stored apart from the ledger and reviewed through the API. No learned model exists yet, and the two app screens have not run on a phone.
 
 </div>
 
@@ -92,7 +92,7 @@ One shared client in front of the language model, with two interchangeable back 
 
 **Quality so far.** 34 made-up transactions, 29 with the right category and 5 that should get no suggestion. On them the rules are right every time they speak and speak every time they should. The same person wrote the rules and the examples, so this only guards against breaking the rules later and says nothing about real statements. The planned measure, the share of suggestions accepted unchanged, can be computed from the table, but no report for it exists.
 
-**Not built.** A learned model and the screen in the app. Transfers get no suggestion.
+**Not built.** A learned model. Transfers get no suggestion.
 
 ## 12. Built in M7: repeating payments
 
@@ -112,4 +112,4 @@ One shared client in front of the language model, with two interchangeable back 
 
 **Quality so far.** 14 made-up payment series, 7 that are patterns and 7 that are not (two payments, irregular coffee, a jump in amount, a skipped month, a double payment on one day, a 45-day rhythm). The detector is right on every one, and the same person wrote the rules and the examples, so this only guards against breaking the rules later. The planned measure, the share of candidates the user confirms, can be computed from the table; no report for it exists.
 
-**Not built.** Fortnightly and yearly rhythms, early detection from two payments, noticing a cancelled subscription, a learned scorer, and the screen in the app. See the gaps in [the roadmap](06-development-roadmap.md), section 8.
+**Not built.** Fortnightly and yearly rhythms, early detection from two payments, noticing a cancelled subscription, and a learned scorer. See the gaps in [the roadmap](06-development-roadmap.md), section 8.
