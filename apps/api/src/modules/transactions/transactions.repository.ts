@@ -108,7 +108,20 @@ const addEvent = (tx: Prisma.TransactionClient, eventType: TransactionEventType,
   });
 };
 
-const isKeyTaken = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === UNIQUE_VIOLATION;
+/**
+ * Changes a posted transaction's category and writes the event, using the client of a database transaction the caller
+ * owns, so another change (such as resolving a suggestion) can be saved with it or not at all. Returns null if the
+ * transaction is missing, not the user's, or not posted.
+ * An event is written even when the category did not change: a missing event leaves stale totals, an extra one only costs a rebuild.
+ */
+export async function setCategoryIn(tx: Prisma.TransactionClient, userId: string, id: string, categoryId: string | null): Promise<Transaction | null> {
+  const [updated] = await tx.transaction.updateManyAndReturn({ where: { id, userId, status: "posted" }, data: { categoryId } });
+  if (!updated) return null;
+  await addEvent(tx, CATEGORY_CHANGED, userId, updated);
+  return toTransaction(updated);
+}
+
+const isKeyTaken =(err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === UNIQUE_VIOLATION;
 const toDate = (date: string | undefined) => (date ? new Date(date) : undefined);
 
 // What the list and its totals have in common: the filters, and none of the paging.
@@ -221,15 +234,7 @@ export function createTransactionRepository(db: PrismaClient): TransactionReposi
         expenseMinor: sumOf("expense"),
       };
     },
-    async updateCategory(userId, id, categoryId) {
-      // An event is written even when the category did not change: a missing event leaves stale totals, an extra one only costs a rebuild.
-      return db.$transaction(async (tx) => {
-        const [updated] = await tx.transaction.updateManyAndReturn({ where: { id, userId, status: "posted" }, data: { categoryId } });
-        if (!updated) return null;
-        await addEvent(tx, CATEGORY_CHANGED, userId, updated);
-        return toTransaction(updated);
-      });
-    },
+    updateCategory: (userId, id, categoryId) => db.$transaction((tx) => setCategoryIn(tx, userId, id, categoryId)),
     async findCategory(userId, id) {
       return db.category.findFirst({ where: { id, userId }, select: { id: true, kind: true } });
     },
