@@ -121,7 +121,7 @@ export async function setCategoryIn(tx: Prisma.TransactionClient, userId: string
   return toTransaction(updated);
 }
 
-const isKeyTaken =(err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === UNIQUE_VIOLATION;
+const isKeyTaken = (err: unknown) => err instanceof Prisma.PrismaClientKnownRequestError && err.code === UNIQUE_VIOLATION;
 const toDate = (date: string | undefined) => (date ? new Date(date) : undefined);
 
 // What the list and its totals have in common: the filters, and none of the paging.

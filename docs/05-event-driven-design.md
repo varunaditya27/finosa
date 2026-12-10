@@ -313,6 +313,7 @@ In every pipeline run all events were delivered, none was retried and none was q
 1. Write a migration that does `CREATE OR REPLACE FUNCTION clean_payee(...)` with the new rules. It is instant. From that moment every new or edited row uses the new rules; older rows keep their old keys.
 2. Run `npm run backfill:payee-key` (optionally `-- --batch 5000`). It walks the table in primary-key order, one short statement per batch, and rewrites only rows whose key differs. It can be stopped and started again, and a second run changes nothing.
 3. Until it finishes, a payee can have a mix of old and new keys, so the repeat detector may miss or split it. Run it soon after the migration.
+4. Repeating-payment candidates are stored under the payee key they were found with, and the backfill does not touch them. After a rule change, a payee whose key changed keeps its old candidate (pending, confirmed or dismissed) and gets a second one the next time it is detected, so a dismissed payee can come back. There is no step for this yet.
 
 **Measured at 10.6 million rows** (same setup and caveats as section 18; one run each):
 
