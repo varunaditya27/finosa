@@ -48,6 +48,15 @@ enum OutboxStatus {
   @@map("outbox_status")
 }
 
+enum SuggestionStatus {
+  pending
+  accepted
+  corrected
+  dismissed
+
+  @@map("suggestion_status")
+}
+
 enum TransactionOrigin {
   manual
   csv
@@ -66,6 +75,7 @@ model User {
   importBatches ImportBatch[]
   transfers     Transfer[]
   monthlyTotals MonthlyTotal[]
+  suggestions   CategorySuggestion[]
 
   @@map("users")
 }
@@ -82,11 +92,11 @@ model Account {
   updatedAt           DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
   archivedAt          DateTime?   @map("archived_at") @db.Timestamptz()
 
-  user          User          @relation(fields: [userId], references: [id])
+  user          User           @relation(fields: [userId], references: [id])
   transactions  Transaction[]
   importBatches ImportBatch[]
-  transfersOut  Transfer[]    @relation("TransferFrom")
-  transfersIn   Transfer[]    @relation("TransferTo")
+  transfersOut  Transfer[]     @relation("TransferFrom")
+  transfersIn   Transfer[]     @relation("TransferTo")
   monthlyTotals MonthlyTotal[]
 
   @@map("accounts")
@@ -98,9 +108,11 @@ model Category {
   name   String
   kind   CategoryKind
 
-  user          User           @relation(fields: [userId], references: [id])
+  user          User                 @relation(fields: [userId], references: [id])
   transactions  Transaction[]
   monthlyTotals MonthlyTotal[]
+  suggested     CategorySuggestion[] @relation("Suggested")
+  chosen        CategorySuggestion[] @relation("Chosen")
 
   @@unique([userId, kind, name])
   @@map("categories")
@@ -128,13 +140,14 @@ model Transaction {
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt       DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
 
-  user        User          @relation(fields: [userId], references: [id])
-  account     Account       @relation(fields: [accountId], references: [id])
-  category    Category?     @relation(fields: [categoryId], references: [id])
-  replaces    Transaction?  @relation("Replacement", fields: [replacesId], references: [id], onDelete: Restrict)
-  replacedBy  Transaction[] @relation("Replacement")
-  importBatch ImportBatch?  @relation(fields: [importBatchId], references: [id], onDelete: Restrict)
-  transfer    Transfer?     @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  user        User                @relation(fields: [userId], references: [id])
+  account     Account             @relation(fields: [accountId], references: [id])
+  category    Category?           @relation(fields: [categoryId], references: [id])
+  replaces    Transaction?        @relation("Replacement", fields: [replacesId], references: [id], onDelete: Restrict)
+  replacedBy  Transaction[]       @relation("Replacement")
+  importBatch ImportBatch?        @relation(fields: [importBatchId], references: [id], onDelete: Restrict)
+  transfer    Transfer?           @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  suggestion  CategorySuggestion?
 
   @@unique([userId, idempotencyKey])
   @@unique([transferId, kind])
@@ -225,4 +238,27 @@ model MonthlyTotal {
 
   @@unique([userId, accountId, month, categoryId, kind], map: "monthly_totals_slot_key")
   @@map("monthly_totals")
+}
+
+model CategorySuggestion {
+  id               String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId           String           @map("user_id") @db.Uuid
+  transactionId    String           @unique @map("transaction_id") @db.Uuid
+  categoryId       String           @map("category_id") @db.Uuid
+  confidence       Float
+  reason           String
+  model            String
+  modelVersion     String           @map("model_version")
+  status           SuggestionStatus @default(pending)
+  chosenCategoryId String?          @map("chosen_category_id") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz()
+  resolvedAt       DateTime?        @map("resolved_at") @db.Timestamptz()
+
+  user           User        @relation(fields: [userId], references: [id])
+  transaction    Transaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  category       Category    @relation("Suggested", fields: [categoryId], references: [id], onDelete: Restrict)
+  chosenCategory Category?   @relation("Chosen", fields: [chosenCategoryId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+  @@map("category_suggestions")
 }
