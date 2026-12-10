@@ -60,6 +60,13 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 | **Row lock** | A hold a database puts on one row so that others who want to change it wait their turn. `SELECT ... FOR UPDATE` takes it. Used so that accepting a suggestion cannot overwrite a category the user set a moment earlier. |
 | **Claim** | Changing a row from "pending" to something else with a condition that only one caller can satisfy, so that of two simultaneous taps only one counts. |
 | **Fan-out** | One event reaching several consumers, such as a recorded transaction updating totals and also getting a suggestion. |
+| **Payee** | Whoever the money goes to or comes from, such as a shop, a landlord or an employer. |
+| **Payee key** | A payee's name boiled down so the same payee always looks the same: `NETFLIX COM 4421 MUMBAI` and `Netflix.com 7710` both become `netflix com`. Used to group payments. |
+| **Generated column** | A column the database fills in by itself from other columns of the same row. Code cannot write to it, so it cannot be wrong or forgotten. |
+| **Repeating payment** | Money that moves on a steady rhythm to or from the same payee, such as rent on the 1st or a subscription every month. |
+| **Candidate** | A repeating payment the system thinks it found. It stays a guess until the user confirms or dismisses it. |
+| **Gap** | The number of days between two neighbouring payments to the same payee. Monthly payments have gaps of about 30 days. |
+| **Tolerance** | How far an amount or a gap may stray and still count as the same. A 10% tolerance on 649 rupees accepts 584 to 714. |
 | **Type stripping** | Node removing TypeScript type labels at run time so a `.ts` file runs directly. It does not check types. |
 | **Typeface** | A named design of letters and digits, such as Petrona or Familjen Grotesk. In everyday speech, "font". |
 | **Tabular numerals** | Digits that all take the same width, so figures in a column line up (1,111.11 sits exactly above 8,888.88). Without them, a narrow "1" shifts the digits beside it. |

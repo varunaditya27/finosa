@@ -74,6 +74,7 @@ The schema in `apps/api/prisma/schema.prisma` is the exact version of what follo
 - `idempotency_key` (nullable)
 - `import_batch_id`, `source_reference`, `source_row` (nullable; set for imported rows)
 - `transfer_id` (nullable), `replaces_id` (nullable; the voided transaction this one replaces)
+- `payee_key` (computed by the database, never written by code): the payee's text reduced to lower-case letters without digits, punctuation, city names and payment-method words, taken from the merchant if there is one, else the description. Empty for transfers and for rows with no usable text. It lets the repeat detector find all payments to one payee with an index.
 
 **`transfers`**
 - `id`, `user_id`, `from_account_id`, `to_account_id`
@@ -92,6 +93,12 @@ The schema in `apps/api/prisma/schema.prisma` is the exact version of what follo
 - `id`, `user_id`, `transaction_id` (unique: one suggestion per transaction), `category_id` (the model's guess), `confidence` (0 to 1), `reason`, `model`, `model_version`.
 - `status` (pending, accepted, corrected or dismissed), `chosen_category_id` (set only when corrected), `created_at`, `resolved_at` (set exactly when the status is not pending).
 - A suggestion is a guess, not a fact: no ledger table or total refers to it. See [AI and ML Design](07-ai-ml-design.md), section 11.
+
+**`recurring_candidates`**
+- `id`, `user_id`, `kind` (income or expense), `payee_key` (unique with the user and kind: one candidate per payee and direction), `label` (the latest payment's text as the user wrote it, for display).
+- `frequency` (weekly or monthly), `typical_amount_minor`, `last_date`, `next_expected_date`, `occurrences`, `confidence` (0 to 1), `reason`, `model`, `model_version`.
+- `status` (pending, confirmed or dismissed), `resolved_at` (set exactly when the status is not pending), `created_at`, `updated_at`.
+- Like a category suggestion, a candidate is a guess: no ledger table or total refers to it. See [AI and ML Design](07-ai-ml-design.md), section 12.
 
 Event delivery adds three tables (see [Event-Driven Design](05-event-driven-design.md) and [ADR 0005](adr/0005-transactional-outbox.md)): `outbox_events` (the events waiting to be delivered), `processed_events` (which events each consumer has handled) and `monthly_totals` (monthly income and expense per account and category, rebuilt from the ledger and never the source of truth).
 
@@ -154,6 +161,8 @@ Design targets:
 - An index on `(user_id, account_id, effective_date DESC, id)` for transaction queries.
 - `outbox_events` is indexed on `(status, available_at)`, the filter the worker's claim uses. `monthly_totals` is unique per user, account, month, category and kind, and treats a missing category as one value, so an uncategorized row cannot repeat. `CHECK` rules for both are hand-written in the migration.
 - `category_suggestions` is unique per transaction and indexed on `(user_id, status)`. Hand-written `CHECK` rules keep confidence between 0 and 1, tie `resolved_at` to a non-pending status, and tie `chosen_category_id` to the corrected status.
+- `transactions.payee_key` is a stored generated column built by the SQL function `clean_payee`, with a partial index on `(user_id, kind, payee_key, effective_date)` for posted rows that have a key. Changing the cleaning rules means a new migration that replaces the function and the column, which rewrites the table.
+- `recurring_candidates` is unique per `(user_id, kind, payee_key)` and indexed on `(user_id, status)`. Hand-written `CHECK` rules keep the kind to income or expense, confidence between 0 and 1, the amount and the count positive, and `resolved_at` set exactly when the status is not pending.
 - Category and import-batch indexes based on real query plans.
 - Suitable transaction isolation for transfer legs and import commits.
 
