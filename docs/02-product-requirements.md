@@ -2,7 +2,7 @@
 
 # Product Requirements
 
-Status: draft. Release v0.1 is a working financial-data foundation with reliable event delivery (roadmap M0 to M6), not an AI adviser.
+Status: draft. Release v0.1 is a working financial-data foundation with reliable event delivery (roadmap M0 to M6), not an AI adviser. Rule-based category suggestions and repeating-payment detection (M7) are built on top and shown under "Next"; the app has no screen for them yet.
 
 </div>
 
@@ -24,13 +24,13 @@ A dependable way to enter or import personal transactions and understand spendin
 | Manual transactions | Yes | | |
 | CSV import with preview | One FinOSA template: 5 columns, 1,000 rows, 1 MB | More formats | Aggregator integrations, after evaluation |
 | Duplicate detection | Yes, with review | Better cross-file matching | Bank-specific parsing |
-| Category editing | Yes | Rule-based suggested categories (M7) | Personalized classification |
+| Category editing | Yes | Rule-based suggested categories (M7, built) | Personalized classification |
 | Transfers between own accounts | Yes, after the basic slice works (M4) | | |
 | Corrections by void and replace | Yes | | |
 | Events and outbox worker | Yes (M5 and M6) | | |
 | Login for real users | No (local test user) | Separate milestone before real data or hosting | |
 | Dashboard | Balances, month and category totals | Trends | Predictive cash flow |
-| Recurring-transaction insights | | Rule-based detection | Learned scorer on top of the rules |
+| Recurring-transaction insights | | Rule-based detection (M7, built) | Learned scorer on top of the rules |
 | Budget alerts | | Optional | Adaptive alerts |
 | AI assistant | No | No | Read-only assistant (M10), then proposed actions with confirmation |
 | Payment initiation | No | No | Out of scope until separately justified |

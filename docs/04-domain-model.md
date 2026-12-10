@@ -2,7 +2,7 @@
 
 # Domain Model and Data Design
 
-Status: conceptual model. It fixes the meaning of financial terms before any SQL schema is committed.
+Status: built. The schema and its rules exist; this doc fixes the meaning of the terms behind them, and `apps/api/prisma/schema.prisma` is the exact version.
 
 </div>
 
@@ -43,7 +43,7 @@ Financial bugs usually begin with ambiguous concepts. Is a transfer an expense? 
 ## 4. Concepts and relationships
 
 <p align="center">
-  <img src="diagrams/data-model.svg" alt="Entity-relationship diagram: users own accounts, categories, import batches and transfers; transactions link to them." width="100%">
+  <img src="diagrams/data-model.svg" alt="Entity-relationship diagram: users own accounts, categories, import batches, transfers and repeat candidates; a transaction belongs to an account, may link to a category, an import batch or a transfer, and may have one category suggestion. Suggestions and repeat candidates are drawn dashed because they are guesses, not ledger facts." width="100%">
 </p>
 
 This is a conceptual diagram. A transfer is modeled as exactly two linked transaction legs, enforced by application logic and database constraints, not by the diagram's cardinality.

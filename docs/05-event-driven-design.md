@@ -17,15 +17,15 @@ The part that emits an event is the **producer**. Parts that react are **consume
 After a transaction is recorded, independent reactions may include:
 
 - recompute a monthly-spending projection;
-- suggest a category (later);
-- update recurring-payment candidates (later);
+- suggest a category (built in M7);
+- update recurring-payment candidates (built in M7);
 - evaluate alert rules (later);
 - generate a grounded insight (later).
 
 Correctness checks, authorization and the core database write stay inside the command's own transaction. Never defer them to an event.
 
 <p align="center">
-  <img src="diagrams/event-flow.svg" alt="Flow from a write request through the transactions service to PostgreSQL, where the change and its outbox row are committed together; a separate outbox worker polls the table and passes each event to the monthly-totals consumer, which rebuilds a derived table, and sets aside events that keep failing." width="100%">
+  <img src="diagrams/event-flow.svg" alt="Flow from a write request through the transactions service to PostgreSQL, where the change and its outbox row are committed together; a separate outbox worker polls the table and passes each event to three consumers (monthly totals, category suggestions and repeat payments), the last of which asks a Python ML service, and sets aside events that keep failing." width="100%">
 </p>
 
 ## 3. Learning stages
@@ -161,7 +161,7 @@ Current recommendation: neither on day one. Use a PostgreSQL outbox and worker f
 In the code, event contracts are in `modules/transactions/transactions.events.ts`, the outbox code is in `infrastructure/messaging/`, the monthly-totals consumer is in `modules/summaries/`, the category-suggestions consumer is in `modules/suggestions/`, the repeating-payment consumer is in `modules/recurring/`, and the worker is a second entry file, `apps/api/src/worker.ts`, not a separate `apps/worker` package.
 
 <p align="center">
-  <img src="diagrams/event-code-layout.svg" alt="Folders that hold event code: the transactions module defines events, the summaries module holds the consumer, the messaging folder holds the outbox claim and worker loop, and worker.ts starts the worker." width="100%">
+  <img src="diagrams/event-code-layout.svg" alt="Folders that hold event code: the transactions module defines events, the summaries, suggestions and recurring modules each hold a consumer, the messaging folder holds the outbox claim, worker loop and handler combiner, worker.ts starts the worker, and the separate ml folder holds the Python repeat detector." width="100%">
 </p>
 
 ## 13. Definition of done
@@ -249,4 +249,56 @@ Still to build: nothing in M6. M8 compares RabbitMQ and Kafka (ADR 0006).
 
 **Check by hand (2026-12-10).** With the real API, worker and Python service running as separate processes: two payments to one payee produced no candidate and no call; the third produced a pending monthly candidate. With the Python service stopped, a fourth payment still saved with a 201, the worker logged a warning for each failed attempt (error class `TypeError`, which is what `fetch` throws for a refused connection) and retried. After the service was restarted the event was delivered on its fifth attempt and the candidate showed four payments. Neither log held an error.
 
-**Limits.** An import makes one sequential call per payee that has enough history, so a large import with many such payees could run longer than the worker's lease and be claimed twice; the second run is harmless but wasted. A batch endpoint or parallel calls would fix that. The threshold of three is repeated in the TypeScript and in the Python and must be kept equal by hand.
+**Limits.** An import makes one sequential call per payee that has enough history. At the 1,000-row cap this took 2.8 seconds against a 30 second lease (section 18), so it is not a problem today, but a higher cap would need a batch endpoint or parallel calls. The threshold of three is repeated in the TypeScript and in the Python and must be kept equal by hand.
+
+## 18. Scale check (M7, 2026-12-10)
+
+**What this is.** The M7 features measured against a database about 200 times larger than a normal development one. It is a local, single-machine test with invented data, so use it to compare changes and to find weak spots, not to promise capacity.
+
+**Setup.** A throwaway PostgreSQL 18.6 container (`apps/api/scripts/bench/scale-db.sh`, capped at 6 GB and 8 CPUs, with production-like memory settings that were not tuned) holding 50,000 users and 10.6 million transactions, 212 per user over a year: monthly bills (some with amounts that vary more than the detector allows), weekly items, one-off shops and payments to people. Seeding took 5 minutes. The `transactions` table is 4,000 MB, of which the rows are 1,742 MB; the payee-key index is 777 MB, the user and date index 1,004 MB, the primary key 319 MB. The machine has 16 CPUs and 22 GB of memory with no other containers running, so the whole database fits in memory: **every number below is a warm-cache number**, and a cold-cache run was not done. The Python service ran with 4 processes on the same machine, so there is no network latency. Each figure comes from one run; run-to-run variation was not measured.
+
+**How to repeat it.** From `apps/api`: `scripts/bench/scale-db.sh start`, apply the migrations to `finosa_scale`, `npm run bench:scale:seed -- --users 50000`, then `npm run bench:scale -- sizes | lookups | rekey | lists | load | paced | wait | import`. The script refuses to run against any database but `finosa_scale`. `rekey` drops and rebuilds the payee-key column, so reseed if it is interrupted. The pipeline phases need real worker processes and the Python service started by hand, as in section 17.
+
+**The repeat detector's database lookup** (one payee's payments, the exact query the worker runs):
+
+| Clients at once | Lookups per second | p50 | p95 | p99 |
+|---|---|---|---|---|
+| 1 | 1,222 | 0.7 ms | 1.4 ms | 2.2 ms |
+| 16 | 8,469 | 1.5 ms | 3.6 ms | 5.7 ms |
+| 32 | 9,301 | 2.9 ms | 6.1 ms | 7.9 ms |
+
+The plan uses the payee-key index and the query itself runs in 0.2 ms. These times include the Prisma client.
+
+**Changing the payee-cleaning rules** (rebuilding the generated column over 10.6 million rows): dropping the column took 0.5 s, adding it back took **218.9 s**, and a plain read that arrived 2 seconds in waited **214 s**, so the table was unavailable for reads and writes for about 3.6 minutes. Rebuilding the index took 15.6 s and blocked writes (a write waited 13.6 s) but not reads.
+
+**The review lists** (called at the repository level, 16 at once, after seeding 509,927 suggestions and 260,028 candidates):
+
+| List | Calls per second | p50 | p95 | p99 |
+|---|---|---|---|---|
+| Suggestions, typical user (about 10 pending) | 1,755 | 7.9 ms | 14.7 ms | 20.2 ms |
+| Suggestions, one user with 10,000 pending | 139 | 108.8 ms | 172.3 ms | 186.1 ms |
+| Candidates, typical user | 3,686 | 4.0 ms | 8.4 ms | 10.6 ms |
+| Candidates, one user with 10,000 pending | 847 | 17.9 ms | 29.6 ms | 33.0 ms |
+
+The suggestion list is slower because it sorts by the transaction's date, which lives on another table, and no index supports that order.
+
+**Saving a transaction** through the real service, with the table at 10.6 million rows: 828 to 896 per second at 16 at once, p50 16 ms, p99 45 to 51 ms. Paced at 100 per second the p50 was 6.1 ms. The write includes its outbox row.
+
+**The worker and the Python service** (real processes):
+
+| Test | Result |
+|---|---|
+| 1 worker, 10,000 queued events | 56.4 events per second (177 s) |
+| 4 workers, 50,000 queued events | 135.1 events per second (370 s), 2.4 times one worker, not 4 times |
+| 1 worker without the Python step | 98.6 events per second, about 10 ms an event; the repeat step adds about 7.6 ms |
+| Python service alone, 1 client | p50 1.1 ms for 3 to 52 payments, 3.5 ms for 1,000 |
+| Python service alone, 16 clients | 3,235 to 4,176 requests per second |
+| Steady 100 saves per second for 60 s, 4 workers | saved to fully handled: p50 21 ms, p95 31 ms, p99 240 ms, max 441 ms |
+| Overload, 200 saves per second for 30 s | saving stayed fast (p50 6.8 ms); the last event was fully handled 8.6 s after it was saved (about 157 per second over the whole run); wait p50 983 ms, p95 7.1 s; everything drained by itself |
+| Import of 1,000 rows, all different payees with history | committed in 1.0 s; the worker handled the event in 2.8 s (lease 30 s), made 1,000 candidates, one attempt |
+
+In every pipeline run all events were delivered, none was retried and none was quarantined. Memory: about 300 MB per worker (1,223 MB for four) and 279 MB for the Python service's 7 processes.
+
+**What it shows.** The lookup, the writes and the candidate list scale comfortably to this size. The Python service is nearly idle: the repeat step costs 7.6 ms an event mostly in database round trips around the call, not in the call. Saving stays fast when the reactions fall behind, which is the point of the outbox. The weak spots are the rule-change migration (an outage of minutes), the suggestion list for a user with a very long backlog, and worker scaling that falls short of linear.
+
+**What it does not show.** Cold-cache behaviour, the API serving requests while the worker runs, real network latency, real statement text, more than one run of anything, or why four workers give 2.4 times and not 4 times (database contention is a guess I did not test). The load test dates its new transactions on consecutive days, which breaks monthly patterns, so it measures the cost of detection and not its results. The seed estimate I made beforehand (8 to 12 GB) was wrong: the database is about 4 GB.

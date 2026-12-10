@@ -1,58 +1,64 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 496" width="1000" height="496" role="img" aria-labelledby="repository-layout-title repository-layout-desc">
-<title id="repository-layout-title">Repository layout</title>
-<desc id="repository-layout-desc">Tree diagram of the repository: apps for the API and worker and the mobile client, packages for shared code if needed, docs, and infra for the local database, with the API split into business modules and an infrastructure folder.</desc>
-<defs><marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#546C68"/></marker><marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#8A5413"/></marker><marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#16675B"/></marker></defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 520" width="1000" height="520" role="img" aria-labelledby="repository-layout-title repository-layout-desc">
+<title id="repository-layout-title">How the repository is organised</title>
+<desc id="repository-layout-desc">Tree diagram of the repository: apps holds the API and worker and the mobile client; ml holds the Python service for repeat detection; docs and infra hold the design documents and the local database; and the API is split into business modules, where the rules live, and an infrastructure folder.</desc>
+<defs><marker id="repository-layout-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#546C68"/></marker><marker id="repository-layout-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#8A5413"/></marker></defs>
 <rect width="100%" height="100%" fill="#F8F6EF"/>
-<path d="M643,80 V110" fill="none" stroke="#546C68" stroke-width="1"/>
-<path d="M387,140 V118 Q387,110 395,110 H892 Q900,110 900,118 V140" fill="none" stroke="#546C68" stroke-width="1"/>
-<path d="M600,110 V140" fill="none" stroke="#546C68" stroke-width="1"/>
-<path d="M750,110 V140" fill="none" stroke="#546C68" stroke-width="1"/>
-<path d="M387,188 V218" fill="none" stroke="#546C68" stroke-width="1"/>
-<path d="M235,248 V226 Q235,218 243,218 H532 Q540,218 540,226 V248" fill="none" stroke="#546C68" stroke-width="1"/>
-<path d="M235,296 V326" fill="none" stroke="#546C68" stroke-width="1"/>
-<path d="M130,356 V334 Q130,326 138,326 H332 Q340,326 340,334 V356" fill="none" stroke="#546C68" stroke-width="1"/>
-<rect x="563" y="32" width="160" height="48" rx="6" fill="#F8F6EF"/>
-<rect x="563" y="32" width="160" height="48" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="643" y="54" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle" >finosa/</text>
-<text x="643" y="70" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >repository root</text>
-<rect x="317" y="140" width="140" height="48" rx="6" fill="#F8F6EF"/>
-<rect x="317" y="140" width="140" height="48" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="387" y="162" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle" >apps/</text>
-<text x="387" y="178" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >deployables</text>
-<rect x="530" y="140" width="140" height="48" rx="6" fill="#F8F6EF"/>
-<rect x="530" y="140" width="140" height="48" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1" stroke-dasharray="4,3"/>
-<text x="600" y="162" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle" >packages/</text>
-<text x="600" y="178" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >shared, if needed</text>
-<rect x="680" y="140" width="140" height="48" rx="6" fill="#F8F6EF"/>
-<rect x="680" y="140" width="140" height="48" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="750" y="162" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle" >docs/</text>
-<text x="750" y="178" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >design docs</text>
-<rect x="830" y="140" width="140" height="48" rx="6" fill="#F8F6EF"/>
-<rect x="830" y="140" width="140" height="48" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="900" y="162" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle" >infra/</text>
-<text x="900" y="178" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >local database</text>
-<rect x="165" y="248" width="140" height="48" rx="6" fill="#F8F6EF"/>
-<rect x="165" y="248" width="140" height="48" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="235" y="270" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle" >api/</text>
-<text x="235" y="286" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >service and worker</text>
-<rect x="470" y="248" width="140" height="48" rx="6" fill="#F8F6EF"/>
-<rect x="470" y="248" width="140" height="48" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="540" y="270" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle" >mobile/</text>
-<text x="540" y="286" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >react native app</text>
-<rect x="40" y="356" width="180" height="60" rx="6" fill="#F8F6EF"/>
-<rect x="40" y="356" width="180" height="72" rx="6" fill="rgba(227,184,78,0.20)" stroke="#8A5413" stroke-width="1"/>
-<text x="130" y="378" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle" >src/modules/</text>
-<text x="130" y="394" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >accounts, categories,</text>
-<text x="130" y="406" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >transactions, transfers,</text>
-<text x="130" y="418" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >imports, summaries</text>
-<rect x="250" y="356" width="180" height="60" rx="6" fill="#F8F6EF"/>
-<rect x="250" y="356" width="180" height="72" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="340" y="378" fill="#143C3A" font-size="12" font-weight="600" font-family="Inter, 'Helvetica Neue', Arial, sans-serif" text-anchor="middle" >src/infrastructure/</text>
-<text x="340" y="394" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >config, database, HTTP,</text>
-<text x="340" y="406" fill="#546C68" font-size="9" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="middle" >messaging (outbox)</text>
-<line x1="30" y1="452" x2="970" y2="452" stroke="rgba(20,60,58,0.12)" stroke-width="0.8"/>
-<rect x="356" y="460" width="14" height="10" rx="2" fill="rgba(227,184,78,0.20)" stroke="#8A5413" stroke-width="1"/>
-<text x="378" y="468" fill="#546C68" font-size="8" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="start" letter-spacing="0.06em">BUSINESS RULES LIVE HERE</text>
-<rect x="534" y="460" width="14" height="10" rx="2" fill="#FFFFFF" stroke="#546C68" stroke-width="1" stroke-dasharray="3,2"/>
-<text x="556" y="468" fill="#546C68" font-size="8" font-weight="400" font-family="ui-monospace, Menlo, 'DejaVu Sans Mono', Consolas, monospace" text-anchor="start" letter-spacing="0.06em">ADDED WHEN NEEDED</text>
+<line x1="590" y1="94" x2="590" y2="117" stroke="#546C68" stroke-width="1.2"/>
+<line x1="278" y1="117" x2="902" y2="117" stroke="#546C68" stroke-width="1.2"/>
+<path d="M270,140 V125 Q270,117 278,117" fill="none" stroke="#546C68" stroke-width="1.2"/>
+<line x1="470" y1="117" x2="470" y2="140" stroke="#546C68" stroke-width="1.2"/>
+<line x1="690" y1="117" x2="690" y2="140" stroke="#546C68" stroke-width="1.2"/>
+<path d="M910,140 V125 Q910,117 902,117" fill="none" stroke="#546C68" stroke-width="1.2"/>
+<line x1="270" y1="204" x2="270" y2="228" stroke="#546C68" stroke-width="1.2"/>
+<line x1="178" y1="228" x2="362" y2="228" stroke="#546C68" stroke-width="1.2"/>
+<path d="M170,252 V236 Q170,228 178,228" fill="none" stroke="#546C68" stroke-width="1.2"/>
+<path d="M370,252 V236 Q370,228 362,228" fill="none" stroke="#546C68" stroke-width="1.2"/>
+<line x1="170" y1="316" x2="170" y2="340" stroke="#546C68" stroke-width="1.2"/>
+<line x1="133" y1="340" x2="323" y2="340" stroke="#546C68" stroke-width="1.2"/>
+<path d="M125,364 V348 Q125,340 133,340" fill="none" stroke="#546C68" stroke-width="1.2"/>
+<path d="M331,364 V348 Q331,340 323,340" fill="none" stroke="#546C68" stroke-width="1.2"/>
+<rect x="510" y="30" width="160" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="510" y="30" width="160" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="590" y="60" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">finosa/</text>
+<text x="590" y="78" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">repository root</text>
+<rect x="196" y="140" width="148" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="196" y="140" width="148" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="270" y="170" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">apps/</text>
+<text x="270" y="188" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">deployables</text>
+<rect x="396" y="140" width="148" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="396" y="140" width="148" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="470" y="162" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">ml/</text>
+<text x="470" y="178" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">Python, not an npm</text>
+<text x="470" y="190" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">workspace</text>
+<rect x="616" y="140" width="148" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="616" y="140" width="148" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="690" y="170" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">docs/</text>
+<text x="690" y="188" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">design docs</text>
+<rect x="836" y="140" width="148" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="836" y="140" width="148" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="910" y="170" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">infra/</text>
+<text x="910" y="188" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">local database</text>
+<rect x="96" y="252" width="148" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="96" y="252" width="148" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="170" y="282" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">api/</text>
+<text x="170" y="300" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">service and worker</text>
+<rect x="296" y="252" width="148" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="296" y="252" width="148" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="370" y="282" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">mobile/</text>
+<text x="370" y="300" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">react native app</text>
+<rect x="30" y="364" width="190" height="88" rx="6" fill="#F8F6EF"/>
+<rect x="30" y="364" width="190" height="88" rx="6" fill="rgba(227,184,78,0.20)" stroke="#8A5413" stroke-width="1"/>
+<text x="125" y="386" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">src/modules/</text>
+<text x="125" y="402" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">accounts, categories,</text>
+<text x="125" y="414" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">transactions, transfers,</text>
+<text x="125" y="426" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">imports, summaries,</text>
+<text x="125" y="438" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">suggestions, recurring</text>
+<rect x="236" y="364" width="190" height="88" rx="6" fill="#F8F6EF"/>
+<rect x="236" y="364" width="190" height="88" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="331" y="386" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">src/infrastructure/</text>
+<text x="331" y="402" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">config, database, HTTP,</text>
+<text x="331" y="414" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">messaging (outbox)</text>
+<line x1="30" y1="480" x2="970" y2="480" stroke="rgba(20,60,58,0.12)" stroke-width="0.8"/>
+<rect x="432" y="488" width="14" height="10" rx="2" fill="rgba(227,184,78,0.20)" stroke="#8A5413" stroke-width="1"/>
+<text x="454" y="496" fill="#546C68" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="start" letter-spacing="0.06em">BUSINESS RULES LIVE HERE</text>
 </svg>

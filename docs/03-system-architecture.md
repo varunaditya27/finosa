@@ -11,7 +11,7 @@ Status: design decisions recorded. The API, the mobile app and the outbox worker
 Start as a modular monolith: one deployable backend, one mobile app, one relational database, with explicit boundaries between application, domain and persistence code. Use events for changes that have independent downstream reactions. Do not use them in place of ordinary function calls.
 
 <p align="center">
-  <img src="diagrams/architecture-overview.png" alt="Mobile app calls the Node.js API over HTTPS; the API reads and writes PostgreSQL; a separate worker polls the database to deliver events." width="100%">
+  <img src="diagrams/architecture-overview.png" alt="Mobile app calls the Node.js API over HTTPS; the API reads and writes PostgreSQL; a separate worker polls the database to deliver events and calls a small Python service over HTTP." width="100%">
 </p>
 
 Essential user-facing writes are synchronous. Reactions that can lag, such as monthly totals, are asynchronous: the API saves an event in the database and a separate worker delivers it.
@@ -32,7 +32,7 @@ The API uses Node's built-in `node:http` module instead of an application framew
 ## 3. Suggested repository layout
 
 <p align="center">
-  <img src="diagrams/repository-layout.svg" alt="Repository layout: apps, packages, docs and infra, with the API split into business modules and an infrastructure folder." width="100%">
+  <img src="diagrams/repository-layout.svg" alt="Repository layout: apps (the API and worker, and the mobile client), ml (the Python service), docs and infra, with the API split into business modules and an infrastructure folder." width="100%">
 </p>
 
 Create a directory only when it holds real code. The API is organised by feature first: each module owns its own rules and exposes a narrow interface, so other modules do not reach into its tables. Modules built so far are accounts, categories, transactions, transfers, imports, summaries, suggestions and recurring (plus a health endpoint). Pure rules used by several modules, such as the money amount check, live in `src/shared/`. Code common to all requests (config, HTTP, logging) lives in `src/infrastructure/`. Auth, users, budgets and insights come later. The Python ML service lives in `ml/` at the repo root and is not part of the npm workspaces. `packages/financial-core` is created only if pure money logic must be shared between the API and the mobile app.

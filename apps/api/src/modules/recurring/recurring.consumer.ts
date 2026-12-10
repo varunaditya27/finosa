@@ -38,24 +38,24 @@ const candidateSchema = z.object({
 type Candidate = z.infer<typeof candidateSchema>;
 const replySchema = z.object({ candidate: candidateSchema.nullable() });
 
-type Target = { kind: "income" | "expense"; payeeKey: string };
+export type Target = { kind: "income" | "expense"; payeeKey: string };
 type Found = Target & { label: string; candidate: Candidate };
+
+/** One payee's posted payments, newest first, within a year of the newest one. Exported so the scale benchmark runs this exact query. */
+export const paymentsOfPayee = (db: PrismaClient, userId: string, { kind, payeeKey }: Target) =>
+  db.$queryRaw<{ date: string; amount: string; description: string | null }[]>`
+    WITH payee AS (
+      SELECT id, effective_date, amount_minor, description FROM transactions
+      WHERE user_id = ${userId}::uuid AND kind = ${kind}::transaction_kind AND payee_key = ${payeeKey} AND status = 'posted')
+    SELECT to_char(effective_date, 'YYYY-MM-DD') AS date, amount_minor::text AS amount, description
+    FROM payee
+    WHERE effective_date > (SELECT max(effective_date) FROM payee) - ${`${WINDOW_MONTHS} months`}::interval
+    ORDER BY effective_date DESC, id DESC
+    LIMIT ${MAX_PAYMENTS}`;
 
 export function recurringDetectionHandlers(db: PrismaClient, options: { url: string; timeoutMs: number }): Record<string, OutboxHandler> {
   const alreadyHandled = async (eventId: string) =>
     (await db.processedEvent.findUnique({ where: { consumerName_eventId: { consumerName: RECURRING_DETECTION_CONSUMER, eventId } } })) !== null;
-
-  /** One payee's posted payments, newest first, within a year of the newest one. */
-  const paymentsOf = (userId: string, { kind, payeeKey }: Target) =>
-    db.$queryRaw<{ date: string; amount: string; description: string | null }[]>`
-      WITH payee AS (
-        SELECT id, effective_date, amount_minor, description FROM transactions
-        WHERE user_id = ${userId}::uuid AND kind = ${kind}::transaction_kind AND payee_key = ${payeeKey} AND status = 'posted')
-      SELECT to_char(effective_date, 'YYYY-MM-DD') AS date, amount_minor::text AS amount, description
-      FROM payee
-      WHERE effective_date > (SELECT max(effective_date) FROM payee) - ${`${WINDOW_MONTHS} months`}::interval
-      ORDER BY effective_date DESC, id DESC
-      LIMIT ${MAX_PAYMENTS}`;
 
   // An unreachable or failing service throws an ordinary error, so the outbox retries later. A reply we can never use
   // throws PermanentFailure, because retrying would get the same reply.
@@ -76,7 +76,7 @@ export function recurringDetectionHandlers(db: PrismaClient, options: { url: str
   async function detect(userId: string, targets: Target[]): Promise<Found[]> {
     const found: Found[] = [];
     for (const target of targets) {
-      const payments = await paymentsOf(userId, target);
+      const payments = await paymentsOfPayee(db, userId, target);
       if (payments.length < MIN_PAYMENTS_TO_ASK) continue;
       const candidate = await ask(payments.map((p) => ({ date: p.date, amountMinor: p.amount })));
       if (candidate) found.push({ ...target, label: payments[0]!.description ?? target.payeeKey, candidate });

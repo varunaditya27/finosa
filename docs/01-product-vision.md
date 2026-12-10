@@ -2,7 +2,7 @@
 
 # Product Vision
 
-Status: draft. This describes direction, not implemented functionality.
+Status: draft. This describes direction and intent. What is built so far is in the [roadmap](06-development-roadmap.md) and the README.
 
 </div>
 
@@ -93,7 +93,7 @@ The path is incremental: in-memory events first, as a learning step (M5), then d
 1. **Users:** v0.1 runs locally with made-up data and one built-in test user. Every record still has an owner, so real login can be added later. Real login is a separate step before any real financial data or online hosting.
 2. **Getting data in:** manual entry first, then one CSV template that FinOSA defines. No bank-specific parsing.
 3. **Balances:** a calculated balance: the stated opening balance plus recorded movements. It is labeled as calculated, and the app can check it against a bank statement balance.
-4. **AI:** none in v0.1 or v0.2. Category suggestions and repeating-payment detection come first (roadmap M7), then spending forecasts, and a read-only assistant much later (M10). The design is in [AI and ML Design](07-ai-ml-design.md).
+4. **AI:** none in v0.1 (roadmap M0 to M6). Category suggestions and repeating-payment detection come first (roadmap M7). They are built as plain rules plus a small Python service for the repeat detector, not as a learned model, and the user reviews every guess. Spending forecasts and a read-only assistant come much later (M10). The design is in [AI and ML Design](07-ai-ml-design.md).
 5. **Scope of v0.1:** roadmap milestones M0 to M6, which includes in-process events and the durable outbox worker.
 
 Still deferred, each with its own trigger: API hosting (after the login milestone), the login method (tokens or server sessions, chosen in that milestone), the message broker (M8), and the hosted language-model provider (M10; the Gemini API is a candidate).
