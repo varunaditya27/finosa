@@ -242,3 +242,34 @@ describe("POST /suggestions/:id/dismiss", () => {
     expect((await reload(s)).tx.categoryId).toBeNull();
   });
 });
+
+describe("two requests at the same moment", () => {
+  it("lets exactly one of two simultaneous accepts win", async () => {
+    const s = await suggest();
+    const statuses = (await Promise.all([post(s.suggestion.id, "accept"), post(s.suggestion.id, "accept")])).map((r) => r.status);
+    expect(statuses.sort()).toEqual([200, 409]);
+    expect(await categoryChangedEvents()).toBe(1);
+  });
+
+  it("does not overwrite a category the user set by hand while the accept was waiting", async () => {
+    const s = await suggest();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    // The manual change is saved but not committed yet, so the accept has to wait for it.
+    const manual = db.$transaction(async (tx) => {
+      await tx.transaction.update({ where: { id: s.tx.id }, data: { categoryId: transportId } });
+      await gate;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const accept = post(s.suggestion.id, "accept");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await manual;
+
+    expect((await accept).status).toBe(409);
+    const after = await reload(s);
+    expect(after.tx.categoryId).toBe(transportId);
+    expect(after.suggestion.status).toBe("pending");
+    expect(await categoryChangedEvents()).toBe(0);
+  });
+});

@@ -45,9 +45,6 @@ export interface SuggestionRepository {
 const STATUS = { accept: "accepted", correct: "corrected", dismiss: "dismissed" } as const;
 const LIST_LIMIT = 100;
 
-// Thrown inside the database transaction to undo the claim when the category change cannot be saved.
-class Rollback extends Error {}
-
 export function createSuggestionRepository(db: PrismaClient): SuggestionRepository {
   return {
     async listPending(userId) {
@@ -74,48 +71,48 @@ export function createSuggestionRepository(db: PrismaClient): SuggestionReposito
     },
 
     async resolve(userId, id, resolution): Promise<ResolveResult> {
-      try {
-        // One database transaction: the suggestion's new status and the category change are saved together or not at all.
-        return await db.$transaction(async (tx): Promise<ResolveResult> => {
-          const found = await tx.categorySuggestion.findFirst({
-            where: { id, userId },
-            include: { transaction: { select: { kind: true, status: true, categoryId: true } } },
-          });
-          if (!found) return { outcome: "not_found" };
-          if (found.status !== "pending") return { outcome: "already_resolved" };
-          if (found.transaction.status !== "posted" || found.transaction.categoryId !== null) {
-            return { outcome: "transaction_changed" };
-          }
-
-          const chosenCategoryId = resolution.action === "correct" ? resolution.categoryId : null;
-          if (chosenCategoryId) {
-            const kind = found.transaction.kind as CategoryKind;
-            const category = await tx.category.findFirst({ where: { id: chosenCategoryId, userId, kind }, select: { id: true } });
-            if (!category) return { outcome: "bad_category" };
-          }
-
-          // The claim: only one caller can move a suggestion out of "pending", so a double tap cannot apply twice.
-          const resolvedAt = new Date();
-          const status = STATUS[resolution.action];
-          const claimed = await tx.categorySuggestion.updateMany({
-            where: { id, userId, status: "pending" },
-            data: { status, chosenCategoryId, resolvedAt },
-          });
-          if (claimed.count === 0) return { outcome: "already_resolved" };
-
-          if (resolution.action !== "dismiss") {
-            const changed = await setCategoryIn(tx, userId, found.transactionId, chosenCategoryId ?? found.categoryId);
-            if (!changed) throw new Rollback();
-          }
-          return {
-            outcome: "done",
-            suggestion: { id, transactionId: found.transactionId, status, categoryId: found.categoryId, chosenCategoryId, resolvedAt },
-          };
+      // One database transaction: the suggestion's new status and the category change are saved together or not at all.
+      return db.$transaction(async (tx): Promise<ResolveResult> => {
+        const found = await tx.categorySuggestion.findFirst({
+          where: { id, userId },
+          include: { transaction: { select: { kind: true } } },
         });
-      } catch (err) {
-        if (err instanceof Rollback) return { outcome: "transaction_changed" };
-        throw err;
-      }
+        if (!found) return { outcome: "not_found" };
+        if (found.status !== "pending") return { outcome: "already_resolved" };
+
+        // Lock the transaction row, then look at it: a manual change in flight finishes first, so it is never overwritten.
+        const [current] = await tx.$queryRaw<{ status: string; category_id: string | null }[]>`
+          SELECT status, category_id FROM transactions WHERE id = ${found.transactionId}::uuid FOR UPDATE`;
+        if (!current || current.status !== "posted" || current.category_id !== null) {
+          return { outcome: "transaction_changed" };
+        }
+
+        const chosenCategoryId = resolution.action === "correct" ? resolution.categoryId : null;
+        if (chosenCategoryId) {
+          const kind = found.transaction.kind as CategoryKind;
+          const category = await tx.category.findFirst({ where: { id: chosenCategoryId, userId, kind }, select: { id: true } });
+          if (!category) return { outcome: "bad_category" };
+        }
+
+        // The claim: only one caller can move a suggestion out of "pending", so a double tap cannot apply twice.
+        const resolvedAt = new Date();
+        const status = STATUS[resolution.action];
+        const claimed = await tx.categorySuggestion.updateMany({
+          where: { id, userId, status: "pending" },
+          data: { status, chosenCategoryId, resolvedAt },
+        });
+        if (claimed.count === 0) return { outcome: "already_resolved" };
+
+        if (resolution.action !== "dismiss") {
+          const changed = await setCategoryIn(tx, userId, found.transactionId, chosenCategoryId ?? found.categoryId);
+          // The row is locked and was checked above, so this only fails if the invariant breaks; throwing undoes the claim.
+          if (!changed) throw new Error("locked transaction could not be updated");
+        }
+        return {
+          outcome: "done",
+          suggestion: { id, transactionId: found.transactionId, status, categoryId: found.categoryId, chosenCategoryId, resolvedAt },
+        };
+      });
     },
   };
 }
