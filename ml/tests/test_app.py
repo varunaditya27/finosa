@@ -1,0 +1,61 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from finosa_ml.app import app
+
+client = TestClient(app)
+
+MONTHLY = [
+    {"date": "2026-09-14", "amountMinor": "64900"},
+    {"date": "2026-10-14", "amountMinor": "64900"},
+    {"date": "2026-11-14", "amountMinor": "64900"},
+]
+
+
+def post(body):
+    return client.post("/recurring/detect", json=body)
+
+
+def test_returns_the_candidate_with_amounts_as_text():
+    res = post({"payments": MONTHLY})
+    assert res.status_code == 200
+    assert res.json() == {
+        "candidate": {
+            "frequency": "monthly",
+            "typicalAmountMinor": "64900",
+            "lastDate": "2026-11-14",
+            "nextExpectedDate": "2026-12-14",
+            "occurrences": 3,
+            "confidence": 0.6,
+            "reason": "3 payments, gaps of 30 and 31 days, amounts within 10% of the middle amount",
+            "model": "rules",
+            "modelVersion": "1",
+        }
+    }
+
+
+def test_answers_null_when_there_is_no_pattern():
+    res = post({"payments": MONTHLY[:2]})
+    assert res.status_code == 200
+    assert res.json() == {"candidate": None}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"payments": []},
+        {"payments": [{"date": "2026-09-14", "amountMinor": 64900}]},
+        {"payments": [{"date": "2026-09-14", "amountMinor": "0"}]},
+        {"payments": [{"date": "2026-09-14", "amountMinor": "-5"}]},
+        {"payments": [{"date": "2026-09-14", "amountMinor": "12.50"}]},
+        {"payments": [{"date": "2026-09-14", "amountMinor": "123456789012345"}]},
+        {"payments": [{"date": "14/09/2026", "amountMinor": "100"}]},
+        {"payments": [{"date": "2026-09-14", "amountMinor": "100", "extra": 1}]},
+        {"payments": MONTHLY, "extra": 1},
+        {"payments": [MONTHLY[0]] * 1001},
+    ],
+    ids=["no-payments-key", "empty", "number-amount", "zero", "negative", "decimal", "too-long", "bad-date", "extra-field", "extra-top", "too-many"],
+)
+def test_rejects_bad_input_with_422(body):
+    assert post(body).status_code == 422
