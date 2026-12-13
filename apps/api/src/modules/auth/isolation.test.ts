@@ -58,6 +58,7 @@ let ashaCategory: string;
 
 beforeEach(async () => {
   await db.$executeRaw`TRUNCATE users, outbox_events CASCADE`;
+  await db.$executeRaw`TRUNCATE login_attempts`;
   await seedDatabase(db);
   asha = await signup("asha@example.com");
   ravi = await signup("ravi@example.com");

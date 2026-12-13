@@ -53,6 +53,8 @@ describe("limit per email", () => {
   beforeEach(async () => {
     await signup("asha@example.com");
     await signup("ravi@example.com");
+    // A sign-up leaves a row behind; the tests below start a few minutes later, with none.
+    await db.loginAttempt.deleteMany();
   });
 
   it("blocks the sixth try within two minutes and says when to come back", async () => {
@@ -84,6 +86,13 @@ describe("limit per email", () => {
     await failTimes(5, "asha@example.com");
     await db.loginAttempt.updateMany({ data: { createdAt: new Date(Date.now() - 90 * 1000) } });
     expect((await login("asha@example.com", PASSWORD)).status).toBe(429);
+  });
+
+  it("lets no more than five wrong guesses through when they all arrive at once", async () => {
+    const statuses = await Promise.all(Array.from({ length: 12 }, () => login("asha@example.com", "the wrong password").then((r) => r.status)));
+    expect(statuses.filter((s) => s === 401).length).toBeLessThanOrEqual(5);
+    expect(statuses.filter((s) => s === 429).length).toBeGreaterThanOrEqual(7);
+    expect(await db.loginAttempt.count()).toBeLessThanOrEqual(5);
   });
 
   it("does not count successful sign-ins", async () => {
@@ -132,6 +141,15 @@ describe("limit per address", () => {
     await db.loginAttempt.updateMany({ data: { createdAt: new Date(Date.now() - 4 * MINUTE_MS) } });
     const res = await post(behindProxy, "login", { email: "new@example.com", password: PASSWORD }, { "x-forwarded-for": "203.0.113.5" });
     expect(res.status).toBe(429);
+  });
+
+  it("counts every sign-up, successful or not, so one address cannot create accounts without limit", async () => {
+    await fill("203.0.113.5", 19);
+    const asSignup = (email: string) =>
+      post(behindProxy, "signup", { email, password: PASSWORD }, { "x-forwarded-for": "203.0.113.5" });
+    expect((await asSignup("one@example.com")).status).toBe(201);
+    expect((await asSignup("two@example.com")).status).toBe(429);
+    expect(await db.user.count({ where: { email: "two@example.com" } })).toBe(0);
   });
 
   it("does not block other addresses", async () => {

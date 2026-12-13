@@ -25,24 +25,23 @@ export function createAuthController(
   limiter: LoginLimiter,
   trustedProxyHops: number,
 ) {
-  async function refuseWhileBlocked(req: IncomingMessage, email: string): Promise<string> {
-    const address = clientAddress(req, trustedProxyHops);
-    const seconds = await limiter.retryAfter(email, address);
-    if (seconds > 0) {
+  async function beginTry(req: IncomingMessage, email: string) {
+    const attempt = await limiter.begin(email, clientAddress(req, trustedProxyHops));
+    if (attempt.retryAfter > 0) {
       throw new HttpError(429, "Too Many Requests", {
-        detail: "Too many failed tries. Wait before trying again.",
-        headers: { "retry-after": String(seconds) },
+        detail: "Too many tries. Wait before trying again.",
+        headers: { "retry-after": String(attempt.retryAfter) },
       });
     }
-    return address;
+    return attempt;
   }
 
   const signup: RouteHandler = async (req, res) => {
     const input = parseWith(signupSchema, await readJsonBody(req));
-    const address = await refuseWhileBlocked(req, input.email);
+    // A sign-up is never forgiven, so every one counts toward the address limit.
+    await beginTry(req, input.email);
     const result = await auth.signup(input.email, input.password);
     if (!result) {
-      await limiter.recordFailure(input.email, address);
       throw new HttpError(409, "Conflict", { detail: "That email is already registered." });
     }
     sendJson(res, 201, toJson(result));
@@ -50,12 +49,10 @@ export function createAuthController(
 
   const login: RouteHandler = async (req, res) => {
     const input = parseWith(loginSchema, await readJsonBody(req));
-    const address = await refuseWhileBlocked(req, input.email);
+    const attempt = await beginTry(req, input.email);
     const result = await auth.login(input.email, input.password);
-    if (!result) {
-      await limiter.recordFailure(input.email, address);
-      throw unauthorized("Email or password is wrong.");
-    }
+    if (!result) throw unauthorized("Email or password is wrong.");
+    await attempt.forgive();
     sendJson(res, 200, toJson(result));
   };
 

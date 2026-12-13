@@ -19,6 +19,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await db.$executeRaw`TRUNCATE users CASCADE`;
+  await db.$executeRaw`TRUNCATE login_attempts`;
   await seedDatabase(db);
 });
 afterAll(async () => {
