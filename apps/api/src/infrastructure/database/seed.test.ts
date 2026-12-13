@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPrismaClient } from "./client.ts";
 import { DEFAULT_CATEGORIES, DEV_USER_ID, seedDatabase } from "./seed.ts";
 
@@ -31,5 +31,15 @@ describe("seedDatabase", () => {
 
     expect(await db.user.count()).toBe(1);
     expect(await db.category.count()).toBe(DEFAULT_CATEGORIES.length);
+  });
+
+  it("refuses to run in production, so the stand-in user never reaches a hosted database", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      await expect(seedDatabase(db)).rejects.toThrow(/production/);
+      expect(await db.user.count()).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
