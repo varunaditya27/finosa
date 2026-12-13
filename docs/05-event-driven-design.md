@@ -25,7 +25,7 @@ After a transaction is recorded, independent reactions may include:
 Correctness checks, authorization and the core database write stay inside the command's own transaction. Never defer them to an event.
 
 <p align="center">
-  <img src="diagrams/event-flow.svg" alt="Flow from a write request through the transactions service to PostgreSQL, where the change and its outbox row are committed together; a separate outbox worker polls the table and passes each event to three consumers (monthly totals, category suggestions and repeat payments), the last of which asks a Python ML service, and sets aside events that keep failing." width="100%">
+  <img src="diagrams/event-flow.svg" alt="Flow from a write request through the transactions service to PostgreSQL, where the change and its outbox row are committed together; a separate relay claims the row and publishes it to Kafka, and three consumers (monthly totals, category suggestions and repeat payments) read the topic, the last of which asks a Python ML service; the relay sets aside events it cannot publish." width="100%">
 </p>
 
 ## 3. Learning stages
@@ -161,7 +161,7 @@ Decided in M8: Kafka, with the outbox kept in front of it. See [ADR 0006](adr/00
 In the code, event contracts are in `modules/transactions/transactions.events.ts`, the outbox code is in `infrastructure/messaging/`, the monthly-totals consumer is in `modules/summaries/`, the category-suggestions consumer is in `modules/suggestions/`, the repeating-payment consumer is in `modules/recurring/`, and the worker is a second entry file, `apps/api/src/worker.ts`, not a separate `apps/worker` package.
 
 <p align="center">
-  <img src="diagrams/event-code-layout.svg" alt="Folders that hold event code: the transactions module defines events, the summaries, suggestions and recurring modules each hold a consumer, the messaging folder holds the outbox claim, worker loop and handler combiner, worker.ts starts the worker, and the separate ml folder holds the Python repeat detector." width="100%">
+  <img src="diagrams/event-code-layout.svg" alt="Folders that hold event code: the transactions module defines events, the summaries, suggestions and recurring modules each hold a consumer, the messaging folder holds the outbox claim and retry loop and the Kafka relay, consumer and dead-letter code, relay.ts and consumers.ts start the two processes, and the separate ml folder holds the Python repeat detector." width="100%">
 </p>
 
 ## 13. Definition of done
@@ -336,6 +336,10 @@ The reasons and the alternatives are in [ADR 0006](adr/0006-kafka-event-backbone
 **The path of one event.** Recording a transaction still writes the event to the outbox table in the same database transaction. The relay (`npm run relay`, `src/relay.ts`) claims outbox rows with the code from section 15 and publishes each to the Kafka topic `finosa.events`, keyed by the account id. A row is marked delivered only after Kafka confirms it stored the event. Three consumers read the topic, each in its own consumer group named `<topic>.<consumer>` (for example `finosa.events.monthly-totals`): `monthly-totals`, `category-suggestions` and `recurring-detection`. They run in one process (`npm run consumers`) and use the same handlers as before. A consumer ignores event types it has no handler for.
 
 **Failures.** A failing handler moves the event to that consumer's retry topic, `finosa.events.<consumer>.retry-1`, then `retry-2` and `retry-3`, with waits of 5 seconds, 30 seconds and 5 minutes. After the last wait, or at once for `PermanentFailure` or an unreadable message, it goes to `finosa.events.<consumer>.dlt`. The event is written to the next topic and confirmed before the consumer moves on, so a Kafka outage at that moment loses nothing. The messages keep only the error's class name. A retry message is handled only once its time plus the wait has passed. Until then the consumer pauses that partition and Kafka delivers the message again after the resume. `npm run dlt -- list <consumer>` shows a consumer's dead letters and `npm run dlt -- replay <consumer>` copies them into its first retry topic.
+
+<p align="center">
+  <img src="diagrams/kafka-flow.svg" alt="The relay claims rows from the outbox table in PostgreSQL and publishes them to the Kafka topic finosa.events, which has 12 partitions and is keyed by account id. Each of three consumers (monthly totals, suggestions, repeat payments) reads every event in a consumer group of its own. A failed event goes to that consumer's retry topics, which wait 5 seconds, 30 seconds and 5 minutes and hand it back to the consumer; one that still fails is parked in that consumer's dead-letter topic." width="100%">
+</p>
 
 **Running it locally.** `docker compose --env-file ../apps/api/.env up -d kafka kafka-setup` from `infra/` starts Kafka and creates the 13 topics (`finosa.events` with 12 partitions, the rest with 3). Then set `KAFKA_BROKERS=localhost:9092` and start `npm run relay` and `npm run consumers`. Run one relay only. The Kafka tests skip without `KAFKA_BROKERS`.
 
