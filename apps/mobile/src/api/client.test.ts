@@ -26,6 +26,12 @@ describe("apiFetch", () => {
     expect(fetchMock.mock.calls[0][0]).toBe("http://192.168.1.5:3111/api/v1/accounts");
   });
 
+  it("returns nothing for a reply with no content", async () => {
+    fetchMock.mockReturnValue(reply(204, undefined));
+
+    await expect(apiFetch("/api/v1/auth/logout", { method: "POST" })).resolves.toBeUndefined();
+  });
+
   it("sends a JSON body with the extra headers", async () => {
     fetchMock.mockReturnValue(reply(201, { id: "t" }));
 

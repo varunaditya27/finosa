@@ -14,6 +14,7 @@ import { Icon } from "@/components/icon";
 import { IconButton } from "@/components/icon-button";
 import { ErrorState, LoadingState } from "@/components/query-status";
 import { Screen } from "@/components/screen";
+import { useSession } from "@/auth/session-context";
 import { UNCATEGORIZED } from "@/domain/categories";
 import { addMonths, formatMonth, monthOf, todayString } from "@/domain/dates";
 import { formatRupees, formatSigned } from "@/domain/money";
@@ -21,6 +22,7 @@ import { colors, radius, spacing } from "@/theme";
 
 export function Overview() {
   const router = useRouter();
+  const { signOut } = useSession();
   const [month, setMonth] = useState(monthOf(todayString()));
   const { data: accounts, error: accountsError, refetch: refetchAccounts } = useAccounts();
   const summaryQuery = useMonthlySummary(month, (accounts?.length ?? 0) > 0);
@@ -138,6 +140,7 @@ export function Overview() {
       <AppText variant="caption" color={colors.muted}>
         This is a practice app. No bank is connected, and nothing here is financial advice.
       </AppText>
+      <Button title="Sign out" variant="quiet" onPress={() => void signOut()} />
     </Screen>
   );
 }

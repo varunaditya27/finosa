@@ -6,6 +6,7 @@
  *   2. In apps/mobile: E2E_API_URL=http://127.0.0.1:3112 npx jest src/api/end-to-end
  */
 import http from "node:http";
+import { saveToken } from "@/auth/session";
 import { ApiError, apiFetch } from "./client";
 import { defaultKeptLines } from "@/domain/imports";
 import { createKeyKeeper } from "./idempotency";
@@ -32,6 +33,8 @@ import { transactionListQuery } from "./transaction-query";
 
 const url = process.env.E2E_API_URL;
 
+jest.mock("expo-secure-store", () => ({ isAvailableAsync: async () => false }));
+
 // The phone test setup replaces fetch with an empty stub, so this reaches the server with Node's http module.
 function realFetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
   return new Promise((resolve, reject) => {
@@ -49,9 +52,15 @@ function realFetch(input: string | URL | Request, init: RequestInit = {}): Promi
 }
 
 (url ? describe : describe.skip)("phone API code against a real server", () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     process.env.EXPO_PUBLIC_API_URL = url;
     globalThis.fetch = realFetch as typeof fetch;
+    // A new user per run: the server no longer has a built-in one, and it keeps runs apart.
+    const { token } = await apiFetch<{ token: string }>("/api/v1/auth/signup", {
+      method: "POST",
+      body: { email: `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`, password: "an end to end password" },
+    });
+    await saveToken(token);
   });
 
   it("records a transaction once, even when the request is repeated, and shows it everywhere", async () => {
