@@ -126,21 +126,25 @@ Then add event-based reactions, first in process for learning, then durable. Int
 
 **Exit:** met for the code. Hosting and real data wait for the gaps in section 8.
 
-### M8. Messaging comparison
+### M8. Messaging comparison (built on branch `messaging-broker`)
 
 **Deliverables**
 - Choose RabbitMQ or Kafka using a written evaluation matrix.
 - A broker adapter behind the existing publisher/consumer contract.
 - Tests for retries, ordering, duplicate delivery, broker outage and worker scaling.
 
+**Built:** Kafka chosen in [ADR 0006](adr/0006-kafka-event-backbone.md); a relay that publishes outbox rows to one topic keyed by account id; three consumer groups with their own retry and dead-letter topics; `npm run dlt` to list and replay dead letters; a local Kafka and a setup container in `infra/compose.yaml`. The table worker and its crash drill were removed. Details and what was checked: [Event-Driven Design](05-event-driven-design.md), section 20.
+
+**Not built:** a crash drill with several real processes against Kafka, a measured throughput, a multi-node broker, and alerts on lag or dead letters.
+
 **Learn:** broker topology, acknowledgements, consumer groups and queues, backpressure, delivery semantics.
 
-**Exit:** the broker adds measurable or educational value; failure behavior is documented.
+**Exit:** the broker adds measurable or educational value; failure behavior is documented. Met for the code and the tests listed in doc 05 section 20; the crash drill is open.
 
 ### M9. Containers, Kubernetes, operations
 
 **Deliverables**
-- Container images for API and worker; a Docker Compose stack.
+- Container images for the API, the relay and the consumers; a Docker Compose stack.
 - Local Kubernetes manifests (Helm later), health and readiness checks, a rehearsed rolling deploy.
 - Logs, metrics, resource limits, graceful shutdown, a database secrets strategy.
 
@@ -275,7 +279,9 @@ Recorded so that a later session can pick them up. Last updated 2026-12-13, afte
 | **Measured:** four workers handled 135 events per second against 56 for one, 2.4 times, not 4 times. The cause was not found; database contention is only a guess. | Adding workers helps less than expected, so capacity planning from one worker overstates what four give. | Find the shared limit (database waits, locks, the claim query) before adding more workers. |
 | The payee-key index is 777 MB on a 1,742 MB table (about 19% more storage), and the new column and index must be written on every insert. | A real storage and write cost of the design, found at scale. | Keep the index partial and narrow, and revisit if storage or write cost matters. |
 | The scale check never ran cold-cache, never ran the API and the worker together, never repeated a run, and used invented data. | The numbers may be better than a cold, busy system would give. | Repeat on a machine whose memory is smaller than the data, with API load running, several times. |
-| One consumer that keeps failing holds an event back from the consumers after it, and the event is quarantined for all of them. | One bad consumer can cost the others their event. | Separate progress per consumer, decided in M8 (ADR 0006). |
+| **Fixed in M8:** a failing consumer used to quarantine the event for every consumer. Each consumer now has its own group, retry topics and dead-letter topic. Open: nothing alerts on a growing dead-letter topic, and a replay copies every dead letter of that consumer. | A dead letter waits unseen until someone runs `npm run dlt`. | Alert on dead-letter counts and consumer lag. |
+| No crash drill against Kafka. The old drill, which killed one of several table workers and checked the totals, was removed with the worker. | The recovery of a killed consumer is covered by the offset and redelivery rules, but not shown with real processes. | Rebuild the drill: one relay, several consumer processes, kill one, compare the totals with the ledger. |
+| The Kafka setup is one node with replication factor 1, and the retry waits, partition counts and relay capacity are starting values. | A broker failure would lose data in this setup. | Choose node count, replication and retention at hosting time, and measure the relay. |
 | Only one relay process may publish from the outbox to Kafka, so events of one account keep their order (ADR 0006). Its capacity is unmeasured. | The relay's throughput and a restart's delay bound how fast events reach Kafka. | Measure it. Past its limit, split the outbox by account hash with one relay per slice. |
 
 ### The mobile app and older small items

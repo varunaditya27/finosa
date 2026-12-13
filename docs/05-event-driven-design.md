@@ -138,7 +138,7 @@ If transactions can be edited or voided, a running `+amount` projection can go w
 | Crash before database commit | No transaction and no outbox row | Tests: a failed outbox insert leaves no transaction, for recording and for corrections |
 | Crash after database commit | The outbox row survives and is dispatched later | Drill: transactions recorded while the worker was off were all delivered later |
 | Deliver twice | The consumer's outcome equals a single delivery | Tests: five deliveries leave the same table as one; the inbox skips a repeat |
-| Kill the worker mid-processing | Lease and retry recovery works | `npm run drill:workers -- --kill`: one of six workers killed with SIGKILL, orphaned events claimed again after the lease |
+| Kill the worker mid-processing | Lease and retry recovery works | Drill (2026-12-09, with the table worker, which M8 removed along with its script): one of six workers killed with SIGKILL, orphaned events claimed again after the lease. A Kafka version is not built yet (section 20) |
 | Broker or consumer unavailable | Transaction capture keeps working and the outbox grows visibly within bounds | Drill with the worker off: 2,000 transactions accepted and the backlog visible. Nothing bounds the outbox if the worker stays down |
 | Malformed event | Quarantined with safe error metadata, with no endless crash loop | Tests: `PermanentFailure` and an unknown event type are quarantined at once |
 | Wake-up signal lost or the listener cut | Delivery still happens, only later | Tests: the worker delivers by polling when the listener cannot connect, and the listener reconnects after its connection is killed |
@@ -154,7 +154,7 @@ If transactions can be edited or voided, a running `+amount` projection can go w
 | High-volume ordered partitions? | Can be configured | Strong candidate |
 | Simple for a solo MVP? | Still overhead | Usually more overhead |
 
-Current recommendation: neither on day one. Use a PostgreSQL outbox and worker first. Add a broker as a later milestone and record the choice in an ADR.
+Decided in M8: Kafka, with the outbox kept in front of it. See [ADR 0006](adr/0006-kafka-event-backbone.md) and section 20.
 
 ## 12. Folder boundaries
 
@@ -207,7 +207,7 @@ The decision is recorded in [ADR 0005](adr/0005-transactional-outbox.md). This s
 
 **Lease rule.** Nothing extends a lease while a handler runs. The lease starts when a batch is claimed, so the worker stops starting events once 80% of it is used and hands the unstarted ones back untouched, without charging them an attempt. A single handler that itself runs longer than the lease is still claimed twice, and no batching rule can prevent that. Any consumer can therefore see a duplicate, which is why consumers must tolerate repeats.
 
-**Worker process.** `npm run worker` runs `src/worker.ts`, a separate process that shares the API's database code. It polls every second, claims again at once while batches come back full, logs a database error and keeps going, and on SIGINT or SIGTERM finishes the batch in hand before it exits. If a handler hangs, a 10 second deadline forces the exit, and the lease then returns the event for another try.
+**Worker process (removed in M8, see section 20).** `npm run worker` ran `src/worker.ts`, a separate process that shares the API's database code. It polls every second, claims again at once while batches come back full, logs a database error and keeps going, and on SIGINT or SIGTERM finishes the batch in hand before it exits. If a handler hangs, a 10 second deadline forces the exit, and the lease then returns the event for another try.
 
 **Retention.** The worker deletes delivered events and inbox rows older than 7 days (a placeholder) once an hour. Quarantined, pending and processing events are never deleted, since a person has to look at them. An inbox row is only needed while a redelivery is still possible.
 
@@ -215,7 +215,7 @@ The decision is recorded in [ADR 0005](adr/0005-transactional-outbox.md). This s
 
 **Reconciliation and backlog.** `monthly-totals.reconcile.ts` has `findDifferences`, which lists every user, account, month, category and kind where `monthly_totals` disagrees with the ledger (wrong total, missing row or extra row), and `rebuildAll`, which clears and rebuilds the table from the ledger under a table lock. `npm run reconcile` prints both the backlog and the differences, and rebuilds first with `--rebuild`. While events are still pending, a difference can be plain lag. The outbox backlog (pending, retrying, processing and quarantined counts, and the age of the oldest unfinished event) is logged once a minute, as a warning when anything is quarantined.
 
-**Several processes (2026-12-09).** `npm run drill:workers` spawns real worker processes, records 6,000 transactions through the real service while they drain, optionally kills one with SIGKILL and restarts it, then checks that every event was delivered once, none quarantined, and no row differs from the ledger. On this machine (8 cores, 16 threads, 22 GB, PostgreSQL in Docker with default memory settings) all runs passed. Work split evenly across processes. With every transaction in one account and two months, throughput was 163, 256, 364 and 398 events per second at 1, 2, 4 and 6 workers, because rebuilds of one account-month take one lock. Spread over 24 accounts, 6 workers kept pace with the recorder at 562 events per second, which is the recorder's limit, not theirs. A single worker handled about 140 to 175 events per second whether the ledger held 500 or 6,000 transactions, so the cost of one event did not grow with the month's size at these sizes. A hot account-month, such as a bulk import into one month, is the case where more workers stop helping. With one of six workers killed, all events were still delivered; 7 were claimed twice (the killed worker's batch) and the drain took 33.5 s instead of 15 s, because those 7 waited out the 30 second lease.
+**Several processes (2026-12-09).** `npm run drill:workers` (removed in M8 with the table worker) spawned real worker processes, records 6,000 transactions through the real service while they drain, optionally kills one with SIGKILL and restarts it, then checks that every event was delivered once, none quarantined, and no row differs from the ledger. On this machine (8 cores, 16 threads, 22 GB, PostgreSQL in Docker with default memory settings) all runs passed. Work split evenly across processes. With every transaction in one account and two months, throughput was 163, 256, 364 and 398 events per second at 1, 2, 4 and 6 workers, because rebuilds of one account-month take one lock. Spread over 24 accounts, 6 workers kept pace with the recorder at 562 events per second, which is the recorder's limit, not theirs. A single worker handled about 140 to 175 events per second whether the ledger held 500 or 6,000 transactions, so the cost of one event did not grow with the month's size at these sizes. A hot account-month, such as a bulk import into one month, is the case where more workers stop helping. With one of six workers killed, all events were still delivered; 7 were claimed twice (the killed worker's batch) and the drain took 33.5 s instead of 15 s, because those 7 waited out the 30 second lease.
 
 **Delay and pruning (simulated).** With the 1 second poll alone, the time from saving an event to its handler starting was 497 ms at the median, 895 ms at the 95th percentile and 980 ms at most. Deleting 500,000 old delivered events and 500,000 old inbox rows took 0.5 s, and claims running meanwhile had a 99th percentile of 12.9 ms.
 
@@ -327,3 +327,29 @@ In every pipeline run all events were delivered, none was retried and none was q
 | Table size before and after | 1,761 MB to 1,959 MB; the index 591 MB to 756 MB, until vacuum reclaims the dead rows |
 
 **What it does not show.** One edit waited 2.0 s and I did not find out why (a checkpoint, vacuum or a lock held by a batch are all possible); a smaller batch size was not tried; the extra space was not measured after vacuum; counting stale rows beforehand is a 17 s full scan, so the script does not do it; and 754 rows fewer changed than counted because the edit probe re-saved them and the trigger fixed them first. The backfill also writes to the write-ahead log, so a replica or backup would see about 1.2 million updates.
+
+
+## 20. Built in M8: Kafka behind the outbox
+
+The reasons and the alternatives are in [ADR 0006](adr/0006-kafka-event-backbone.md). This section says what was built and what was checked.
+
+**The path of one event.** Recording a transaction still writes the event to the outbox table in the same database transaction. The relay (`npm run relay`, `src/relay.ts`) claims outbox rows with the code from section 15 and publishes each to the Kafka topic `finosa.events`, keyed by the account id. A row is marked delivered only after Kafka confirms it stored the event. Three consumers read the topic, each in its own consumer group: `monthly-totals`, `category-suggestions` and `recurring-detection`. They run in one process (`npm run consumers`) and use the same handlers as before. A consumer ignores event types it has no handler for.
+
+**Failures.** A failing handler moves the event to that consumer's retry topic, `finosa.events.<consumer>.retry-1`, then `retry-2` and `retry-3`, with waits of 5 seconds, 30 seconds and 5 minutes. After the last wait, or at once for `PermanentFailure` or an unreadable message, it goes to `finosa.events.<consumer>.dlt`. The event is written to the next topic and confirmed before the consumer moves on, so a Kafka outage at that moment loses nothing. The messages keep only the error's class name. A retry message is handled only once its time plus the wait has passed. Until then the consumer pauses that partition and Kafka delivers the message again after the resume. `npm run dlt -- list <consumer>` shows a consumer's dead letters and `npm run dlt -- replay <consumer>` copies them into its first retry topic.
+
+**Running it locally.** `docker compose --env-file ../apps/api/.env up -d kafka kafka-setup` from `infra/` starts Kafka and creates the 13 topics (`finosa.events` with 12 partitions, the rest with 3). Then set `KAFKA_BROKERS=localhost:9092` and start `npm run relay` and `npm run consumers`. Run one relay only. The Kafka tests skip without `KAFKA_BROKERS`.
+
+**What was checked (2026-12-14, one laptop, one single-node Kafka 4.4.0 with replication factor 1).**
+- 749 API tests pass with Kafka running, and 744 pass with 5 skipped without it.
+- Events of two accounts published through the real handler arrive in order, each account inside one partition, with the id and type headers.
+- A handler that fails twice is tried again after each wait and then succeeds, with nothing in the dead-letter topic. A `PermanentFailure` in one consumer goes straight to its dead-letter topic while another consumer handles the same event once.
+- With 3 second waits, pausing the partition gave 2 "not due yet" events. Removing the pause gave 12, because Kafka kept handing the message back.
+- The real relay and consumers ran against the development database: one event was delivered and two consumers recorded it, with no dead letters. Recurring detection was not run, because no Python service address was set.
+- Kafka was stopped for about 15 seconds while the relay held an event. The Kafka client held the send and it succeeded after the restart, on the first attempt. An outage longer than the client's send timeout (30 seconds by default) was not run. The relay retrying without limit is covered by a test with a producer that always fails.
+
+**Not built or not checked.**
+- A crash drill with several real processes against Kafka, as the old drill did for the table worker (killing one consumer mid-run, then checking the totals against the ledger).
+- Throughput of the single relay, and of the consumers. No number is known.
+- A broker with more than one node, replication, and the settings that go with them.
+- Alerts and metrics on consumer lag and dead-letter counts.
+- Splitting the outbox by account to run more than one relay (ADR 0006).

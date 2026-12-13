@@ -51,4 +51,5 @@ Planning assumption, not a measurement: hundreds of thousands of users, tens of 
 - A message moved to a retry topic can be handled after a later message of the same account.
 - Dead-letter topics need monitoring and a replay command.
 - Deferred: scaling the relay past one process. The way is to split `outbox_events` by a hash of the account id into slices (a column and a migration), with one relay per slice, so each account is still published by one process. One relay is expected to be enough for the planning assumption above, but that is unmeasured.
-- Not yet verified: the exact producer settings for no loss and no needless duplicates, behaviour during a broker outage, and rebalancing while several workers run. Tests in this milestone cover them, and this ADR is updated with what they show.
+- Checked (doc 05 section 20): order per account inside one partition, retries after their wait, per-consumer dead letters, the pause that stops endless redelivery, and a short broker stop absorbed by the client.
+- Not yet checked: an outage longer than the client's send timeout, several consumer processes sharing partitions while one is killed, and the throughput of the relay and the consumers. A single node with replication factor 1 is for development only.

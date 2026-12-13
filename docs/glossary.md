@@ -22,13 +22,13 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 | **Command** | A request to do something, such as "record this transaction". It can fail. |
 | **Producer / consumer** | The part that emits an event / a part that reacts to it. |
 | **Event-driven design (EDA)** | Building a system so parts communicate by emitting and reacting to events. |
-| **Message broker** | A separate server (for example RabbitMQ or Kafka) that delivers events between programs. |
+| **Message broker** | A separate server (for example RabbitMQ or Kafka) that delivers events between programs. FinOSA uses Kafka. |
 | **Transactional outbox** | The event is saved in an "outbox" table in the same database write as the data it describes. A separate relay later reads the table and publishes the event. This avoids "data saved, event lost" (and the reverse), but a relay crash can still cause a repeat, so consumers must tolerate duplicates. |
 | **At-least-once delivery** | An event may arrive more than once but is not lost. Consumers must tolerate repeats. |
 | **Eventual consistency** | A derived view may briefly lag behind the latest write, then catches up. |
 | **Projection** | A summary, such as monthly totals, rebuilt from the original records. |
 | **Dual-write problem** | Changing two places, such as a database and a message system, with no way to make both succeed or both fail. A crash between the two writes leaves one changed and the other not. |
-| **Worker** | A background program that does jobs outside the request that created them. FinOSA's worker delivers the events saved in the outbox. |
+| **Worker** | A background program that does jobs outside the request that created them. FinOSA has two: the relay, which moves events from the outbox to Kafka, and the consumers, which react to them. |
 | **Lease** | A time-limited claim on a job. A worker that takes an event has 30 seconds to finish it. If the worker dies, the claim runs out and another worker can take the event. Like a library loan that goes back on the shelf if you do not return it. Unlike a library, FinOSA does not let a worker renew the loan. |
 | **Quarantine** | Setting aside an event that failed too often or can never succeed, so a person can look at it. Nothing deletes a quarantined event. |
 | **Backoff and jitter** | Waiting longer after each failed try (1 second, 2, 4, up to a cap), plus a small random extra, so many failing jobs do not all retry at the same moment. |
@@ -43,7 +43,14 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 | **Modular monolith** | One deployable program split internally into clearly separated modules. |
 | **ORM** | Object-relational mapper: a library that lets code read and write database rows as TypeScript objects instead of hand-written SQL. FinOSA uses Prisma. |
 | **Migration** | A versioned script that changes the database's structure, so every environment can be brought to the same state. |
-| **Dead-letter** | Another name for quarantine: parking an event that keeps failing so it can be inspected instead of retried forever. |
+| **Dead-letter** | Parking an event that keeps failing so it can be inspected instead of retried forever. In FinOSA each consumer has its own dead-letter topic, and `npm run dlt` lists and replays it. |
+| **Kafka** | A broker that keeps events in an ordered log instead of deleting them once read, so a new reader can start from the beginning. |
+| **Topic** | A named log in Kafka. FinOSA's main one is `finosa.events`. |
+| **Partition** | One ordered lane inside a topic. Events with the same key always go to the same lane, so they stay in order. The number of lanes caps how many workers of one group can read at once. |
+| **Consumer group** | The readers that share one job. Kafka gives each group its own saved place in the log, and splits the partitions among the group's members. |
+| **Offset** | A reader's saved place in a partition: the number of the next message to read. |
+| **Retry topic** | A topic where a consumer parks a failed event for a while before trying it again. FinOSA has three per consumer, with waits of 5 seconds, 30 seconds and 5 minutes. |
+| **Relay** | The process that reads events from the outbox table and publishes them to Kafka. |
 | **Zod** | A library that checks incoming data (for example JSON from the app) against a described shape when the program runs. |
 | **Composition root** | The single place where an application's parts are created and connected to each other. |
 | **ADR** | Architecture decision record: a short file describing one design decision and why it was made. Replaced decisions are kept and marked as superseded. |
@@ -85,6 +92,7 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 ## Sources
 
 - Transactional outbox: [microservices.io](https://microservices.io/patterns/data/transactional-outbox)
+- Kafka delivery, offsets and partitions: [Apache Kafka design docs](https://kafka.apache.org/42/design/design/)
 - Idempotency keys: [Stripe API docs](https://docs.stripe.com/api/idempotent_requests)
 - ADRs: [adr.github.io](https://adr.github.io)
 - Row locks and what a waiting update sees: [PostgreSQL explicit locking](https://www.postgresql.org/docs/current/explicit-locking.html) and [transaction isolation](https://www.postgresql.org/docs/current/transaction-iso.html)

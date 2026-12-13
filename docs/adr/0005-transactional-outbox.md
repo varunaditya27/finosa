@@ -2,7 +2,7 @@
 
 # 0005. Transactional outbox and database-backed worker
 
-Status: accepted
+Status: accepted. The worker that delivered rows to handlers was replaced in M8 by the relay and the consumers ([ADR 0006](0006-kafka-event-backbone.md)). The table, the claim and the retry code stay.
 
 </div>
 
