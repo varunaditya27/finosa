@@ -3,6 +3,7 @@ import { createApp } from "../../app.ts";
 import { createPrismaClient } from "../../infrastructure/database/client.ts";
 import { DEV_USER_ID, seedDatabase } from "../../infrastructure/database/seed.ts";
 import { startServer } from "../../testing/start-server.ts";
+import { apiFetch, signInDevUser } from "../../testing/api-fetch.ts";
 import { createTestLogger } from "../../testing/test-logger.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -20,6 +21,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await db.$executeRaw`TRUNCATE users CASCADE`;
   await seedDatabase(db);
+  await signInDevUser(db);
 });
 afterAll(async () => {
   await server.close();
@@ -50,7 +52,7 @@ function addTransaction(
   });
 }
 
-const getBalance = (id: string) => fetch(`${server.baseUrl}/api/v1/accounts/${id}/balance`);
+const getBalance = (id: string) => apiFetch(`${server.baseUrl}/api/v1/accounts/${id}/balance`);
 
 describe("GET /accounts/:id/balance", () => {
   it("returns the opening balance when there are no transactions", async () => {
@@ -166,7 +168,7 @@ describe("balances with transfers", () => {
     const to = await makeAccount();
     await addTransfer(from.id, to.id, 250_000n, "2026-03-15");
     const on = async (id: string, date: string) =>
-      ((await (await fetch(`${server.baseUrl}/api/v1/accounts/${id}/balance?asOf=${date}`)).json()) as { balanceMinor: string }).balanceMinor;
+      ((await (await apiFetch(`${server.baseUrl}/api/v1/accounts/${id}/balance?asOf=${date}`)).json()) as { balanceMinor: string }).balanceMinor;
 
     expect(await on(from.id, "2026-03-14")).toBe("1000000");
     expect(await on(from.id, "2026-03-15")).toBe("750000");
@@ -175,7 +177,7 @@ describe("balances with transfers", () => {
 });
 
 describe("GET /accounts/:id/balance?asOf=", () => {
-  const asOf = async (id: string, date: string) => fetch(`${server.baseUrl}/api/v1/accounts/${id}/balance?asOf=${date}`);
+  const asOf = async (id: string, date: string) => apiFetch(`${server.baseUrl}/api/v1/accounts/${id}/balance?asOf=${date}`);
   const balanceAt = async (id: string, date: string) => ((await (await asOf(id, date)).json()) as { balanceMinor: string }).balanceMinor;
 
   it("counts everything up to and including that day, and nothing after", async () => {
@@ -232,7 +234,7 @@ describe("GET /accounts/:id/balance?asOf=", () => {
 });
 
 describe("balanceMinor on account responses", () => {
-  const list = async () => (await (await fetch(`${server.baseUrl}/api/v1/accounts`)).json()) as { id: string; balanceMinor: string }[];
+  const list = async () => (await (await apiFetch(`${server.baseUrl}/api/v1/accounts`)).json()) as { id: string; balanceMinor: string }[];
 
   it("lists each account with its own balance", async () => {
     const a = await makeAccount();
@@ -248,12 +250,12 @@ describe("balanceMinor on account responses", () => {
   it("returns the balance when getting one account", async () => {
     const account = await makeAccount();
     await addTransaction(account.id, "income", 1n, "2026-03-10");
-    const body = (await (await fetch(`${server.baseUrl}/api/v1/accounts/${account.id}`)).json()) as { balanceMinor: string };
+    const body = (await (await apiFetch(`${server.baseUrl}/api/v1/accounts/${account.id}`)).json()) as { balanceMinor: string };
     expect(body.balanceMinor).toBe("1000001");
   });
 
   it("returns the opening balance when creating an account", async () => {
-    const res = await fetch(`${server.baseUrl}/api/v1/accounts`, {
+    const res = await apiFetch(`${server.baseUrl}/api/v1/accounts`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ name: "New", type: "cash", openingBalanceMinor: "42000", openingBalanceDate: "2026-05-01" }),

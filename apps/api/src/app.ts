@@ -28,6 +28,7 @@ import { createRecurringRoutes } from "./modules/recurring/recurring.routes.ts";
 import { createRecurringService } from "./modules/recurring/recurring.service.ts";
 import { createAuthRoutes } from "./modules/auth/auth.routes.ts";
 import { createAuthService } from "./modules/auth/auth.service.ts";
+import { requireSession } from "./modules/auth/require-session.ts";
 import { createLoginLimiter } from "./modules/auth/login-limiter.ts";
 import { createSessionService } from "./modules/auth/sessions.ts";
 import { healthRoutes } from "./modules/health/health.routes.ts";
@@ -53,7 +54,7 @@ export function createApp({
   const importService = createImportService({ imports: createImportRepository(db), accounts: accountService });
   const transferService = createTransferService({ transfers: createTransferRepository(db), accounts: accountService });
   const sessionService = createSessionService(db);
-  const routes = [
+  const routes = requireSession([
     ...healthRoutes,
     ...underApiPrefix([
       ...createAuthRoutes(createAuthService(db, sessionService), sessionService, createLoginLimiter(db), trustedProxyHops),
@@ -66,6 +67,6 @@ export function createApp({
       ...createSuggestionRoutes(createSuggestionService(createSuggestionRepository(db))),
       ...createRecurringRoutes(createRecurringService(createRecurringRepository(db))),
     ]),
-  ];
+  ], sessionService);
   return withRequestHandling(createRouter(routes), logger);
 }

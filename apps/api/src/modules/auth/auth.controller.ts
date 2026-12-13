@@ -1,11 +1,13 @@
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
+import { getCurrentUser } from "../../infrastructure/http/current-user.ts";
 import { HttpError } from "../../infrastructure/http/http-error.ts";
 import { parseWith, readJsonBody } from "../../infrastructure/http/request-body.ts";
 import { sendJson } from "../../infrastructure/http/response.ts";
 import type { RouteHandler } from "../../infrastructure/http/router.ts";
 import { clientAddress } from "../../infrastructure/http/client-address.ts";
 import type { AuthService, SignedIn } from "./auth.service.ts";
+import { bearerToken, unauthorized } from "./bearer.ts";
 import type { LoginLimiter } from "./login-limiter.ts";
 import type { SessionService } from "./sessions.ts";
 
@@ -14,15 +16,6 @@ const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
 // Argon2 cost grows with input size, so the length is capped.
 const signupSchema = z.strictObject({ email, password: z.string().min(12).max(128) });
 const loginSchema = z.strictObject({ email, password: z.string().min(1).max(128) });
-
-const unauthorized = (detail: string) =>
-  new HttpError(401, "Unauthorized", { detail, headers: { "www-authenticate": "Bearer" } });
-
-function bearerToken(req: IncomingMessage): string {
-  const match = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "");
-  if (!match) throw unauthorized("Send the session token as 'Authorization: Bearer <token>'.");
-  return match[1]!;
-}
 
 const toJson = ({ token, expiresAt, user }: SignedIn) => ({ token, expiresAt: expiresAt.toISOString(), user });
 
@@ -67,8 +60,7 @@ export function createAuthController(
   };
 
   const me: RouteHandler = async (req, res) => {
-    const userId = await sessions.resolve(bearerToken(req));
-    const user = userId ? await auth.profile(userId) : null;
+    const user = await auth.profile(getCurrentUser(req));
     if (!user) throw unauthorized("The session token is not valid.");
     sendJson(res, 200, user);
   };

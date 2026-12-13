@@ -8,6 +8,7 @@ import { createTransactionService } from "./transactions.service.ts";
 import { createPrismaClient } from "../../infrastructure/database/client.ts";
 import { DEV_USER_ID, seedDatabase } from "../../infrastructure/database/seed.ts";
 import { startServer } from "../../testing/start-server.ts";
+import { apiFetch, signInDevUser } from "../../testing/api-fetch.ts";
 import { createTestLogger } from "../../testing/test-logger.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -28,6 +29,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await db.$executeRaw`TRUNCATE users CASCADE`;
   await seedDatabase(db);
+  await signInDevUser(db);
   accountId = (await newAccount(DEV_USER_ID)).id;
   foodId = (await db.category.findFirstOrThrow({ where: { userId: DEV_USER_ID, name: "Food and groceries" } })).id;
   salaryId = (await db.category.findFirstOrThrow({ where: { userId: DEV_USER_ID, name: "Salary" } })).id;
@@ -69,7 +71,7 @@ function newAccount(userId: string) {
 }
 
 function post(body: unknown, key: string | null = "key-1") {
-  return fetch(base(), {
+  return apiFetch(base(), {
     method: "POST",
     headers: { "content-type": "application/json", ...(key === null ? {} : { "idempotency-key": key }) },
     body: JSON.stringify(body),
@@ -91,7 +93,7 @@ function insert(date: string, extra: { accountId?: string; categoryId?: string; 
 }
 
 function correct(id: string, body: unknown, key: string | null = "fix-1") {
-  return fetch(`${base()}/${id}/corrections`, {
+  return apiFetch(`${base()}/${id}/corrections`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(key === null ? {} : { "idempotency-key": key }) },
     body: JSON.stringify(body),
@@ -107,7 +109,7 @@ async function recorded(body: Record<string, unknown> = {}, key = "orig-1"): Pro
 const statusOf = async (id: string) => (await db.transaction.findUniqueOrThrow({ where: { id } })).status;
 
 async function list(query = ""): Promise<Page> {
-  const res = await fetch(`${base()}${query}`);
+  const res = await apiFetch(`${base()}${query}`);
   expect(res.status).toBe(200);
   return (await res.json()) as Page;
 }
@@ -316,7 +318,7 @@ describe("GET /transactions", () => {
   it.each(["?limit=0", "?limit=101", "?limit=abc", "?cursor=garbage", "?from=2026-02-30", "?accountId=abc"])(
     "answers 422 for %s",
     async (query) => {
-      expect((await fetch(`${base()}${query}`)).status).toBe(422);
+      expect((await apiFetch(`${base()}${query}`)).status).toBe(422);
     },
   );
 });
@@ -578,14 +580,14 @@ describe("GET /transactions totals and the uncategorized filter", () => {
   });
 
   it("answers 422 when uncategorized is combined with a category, or is not true", async () => {
-    expect((await fetch(`${base()}?uncategorized=true&categoryId=${foodId}`)).status).toBe(422);
-    expect((await fetch(`${base()}?uncategorized=false`)).status).toBe(422);
+    expect((await apiFetch(`${base()}?uncategorized=true&categoryId=${foodId}`)).status).toBe(422);
+    expect((await apiFetch(`${base()}?uncategorized=false`)).status).toBe(422);
   });
 });
 
 describe("PATCH /transactions/:id (category)", () => {
   function patch(id: string, body: unknown) {
-    return fetch(`${base()}/${id}`, {
+    return apiFetch(`${base()}/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),

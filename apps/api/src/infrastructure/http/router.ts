@@ -13,6 +13,8 @@ export interface Route {
   method: string;
   path: string;
   handler: RouteHandler;
+  /** Anyone may call it. Every other route needs a signed-in user. */
+  public?: boolean;
 }
 
 export function createRouter(routes: readonly Route[]): RequestHandler {
