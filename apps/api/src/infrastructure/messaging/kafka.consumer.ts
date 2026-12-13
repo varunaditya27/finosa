@@ -1,3 +1,5 @@
+import { KafkaJS } from "@confluentinc/kafka-javascript";
+import type { Logger } from "pino";
 import type { RelayProducer } from "./kafka.relay.ts";
 import { PermanentFailure, type OutboxHandler } from "./outbox.worker.ts";
 
@@ -19,10 +21,10 @@ export interface KafkaMessage {
 }
 
 /** Retry and dead-letter topics belong to one consumer, so a failure here never reaches another consumer. */
-export function consumerTopics(name: string) {
+export function consumerTopics(name: string, base = EVENTS_TOPIC, delaysMs = RETRY_DELAYS_MS) {
   return {
-    retry: RETRY_DELAYS_MS.map((_, i) => `${EVENTS_TOPIC}.${name}.retry-${i + 1}`),
-    dlt: `${EVENTS_TOPIC}.${name}.dlt`,
+    retry: delaysMs.map((_, i) => `${base}.${name}.retry-${i + 1}`),
+    dlt: `${base}.${name}.dlt`,
   };
 }
 
@@ -41,9 +43,12 @@ export function createMessageProcessor(deps: {
   handlers: Record<string, OutboxHandler>;
   producer: RelayProducer;
   now?: () => number;
+  /** The main topic and the waits can be replaced so tests need not wait minutes. */
+  topic?: string;
+  delaysMs?: number[];
 }) {
-  const { name, handlers, producer, now = Date.now } = deps;
-  const topics = consumerTopics(name);
+  const { name, handlers, producer, now = Date.now, topic = EVENTS_TOPIC, delaysMs = RETRY_DELAYS_MS } = deps;
+  const topics = consumerTopics(name, topic, delaysMs);
 
   /** Writes the message to another topic and waits for Kafka to confirm, so a failure here fails the message and it is delivered again. */
   async function moveTo(topic: string, msg: KafkaMessage, errorCode: string): Promise<void> {
@@ -68,7 +73,7 @@ export function createMessageProcessor(deps: {
   return async function process(msg: KafkaMessage): Promise<void> {
     const tier = topics.retry.indexOf(msg.topic) + 1;
     if (tier > 0) {
-      const waitMs = Number(msg.timestamp) + RETRY_DELAYS_MS[tier - 1]! - now();
+      const waitMs = Number(msg.timestamp) + delaysMs[tier - 1]! - now();
       if (waitMs > 0) throw new NotDueYet(waitMs);
     }
 
@@ -89,8 +94,82 @@ export function createMessageProcessor(deps: {
     } catch (err) {
       // Only the error's class name travels with the message: its text could contain financial details.
       const errorCode = err instanceof Error ? err.name : "unknown";
-      const last = tier >= RETRY_DELAYS_MS.length;
+      const last = tier >= delaysMs.length;
       await moveTo(err instanceof PermanentFailure || last ? topics.dlt : topics.retry[tier]!, msg, errorCode);
     }
+  };
+}
+
+function kafkaLogger(logger: Logger): KafkaJS.Logger {
+  const adapter: KafkaJS.Logger = {
+    info: (message, extra) => logger.info(extra, message),
+    warn: (message, extra) => logger.warn(extra, message),
+    debug: (message, extra) => logger.debug(extra, message),
+    // The client logs every thrown error as an error, and waiting for a retry to fall due is thrown on purpose.
+    error: (message, extra) => (message.includes("NotDueYet") ? logger.debug(extra, message) : logger.error(extra, message)),
+    namespace: () => adapter,
+    setLogLevel: () => {},
+  };
+  return adapter;
+}
+
+const text = (value: Buffer | string | null | undefined) => (value == null ? "" : value.toString());
+
+/**
+ * Reads the main topic and this consumer's retry topics in a group named after the consumer, so it keeps its own place.
+ * A message is done when the processor returns. If it throws, Kafka delivers the message again, and the offset is not saved.
+ */
+export async function runKafkaConsumer(deps: {
+  brokers: string;
+  name: string;
+  handlers: Record<string, OutboxHandler>;
+  producer: RelayProducer;
+  logger: Logger;
+  topic?: string;
+  delaysMs?: number[];
+}) {
+  const { brokers, name, logger, topic = EVENTS_TOPIC, delaysMs = RETRY_DELAYS_MS } = deps;
+  const process = createMessageProcessor({ name, handlers: deps.handlers, producer: deps.producer, topic, delaysMs });
+  const consumer = new KafkaJS.Kafka({
+    kafkaJS: { brokers: brokers.split(","), logLevel: KafkaJS.logLevel.ERROR, logger: kafkaLogger(logger) },
+  }).consumer({ kafkaJS: { groupId: name, fromBeginning: true } });
+  const timers = new Set<NodeJS.Timeout>();
+
+  await consumer.connect();
+  await consumer.subscribe({ topics: [topic, ...consumerTopics(name, topic, delaysMs).retry] });
+  await consumer.run({
+    eachMessage: async ({ topic, partition, message }) => {
+      try {
+        await process({
+          topic,
+          partition,
+          offset: message.offset,
+          timestamp: message.timestamp,
+          key: text(message.key),
+          value: text(message.value),
+          headers: Object.fromEntries(Object.entries(message.headers ?? {}).map(([k, v]) => [k, text(v as Buffer | string)])),
+        });
+      } catch (err) {
+        if (err instanceof NotDueYet) {
+          // Waiting inside the handler would look like a dead consumer to Kafka, so pause just this partition instead.
+          const partitions = [{ topic, partitions: [partition] }];
+          consumer.pause(partitions);
+          const timer = setTimeout(() => {
+            timers.delete(timer);
+            consumer.resume(partitions);
+          }, err.waitMs);
+          timers.add(timer);
+        }
+        throw err;
+      }
+    },
+  });
+  logger.info({ consumer: name }, "kafka consumer started");
+
+  return {
+    async stop() {
+      for (const timer of timers) clearTimeout(timer);
+      await consumer.disconnect();
+    },
   };
 }
