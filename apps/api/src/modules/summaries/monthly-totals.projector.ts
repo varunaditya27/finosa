@@ -90,7 +90,7 @@ export function createImportCompletedProjector(db: PrismaClient): OutboxHandler 
   };
 }
 
-/** The event types the worker routes to the consumers. A type missing here is quarantined as "no_handler". */
+/** The event types this consumer handles. The Kafka consumer ignores any type missing here. */
 export function monthlyTotalsHandlers(db: PrismaClient): Record<string, OutboxHandler> {
   const transactionHandler = createMonthlyTotalsProjector(db);
   return {

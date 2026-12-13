@@ -166,7 +166,7 @@ Design targets:
 - A transfer's source and destination accounts must differ.
 - Unique `(user_id, idempotency_key)` where applicable.
 - An index on `(user_id, account_id, effective_date DESC, id)` for transaction queries.
-- `outbox_events` is indexed on `(status, available_at)`, the filter the worker's claim uses. `monthly_totals` is unique per user, account, month, category and kind, and treats a missing category as one value, so an uncategorized row cannot repeat. `CHECK` rules for both are hand-written in the migration.
+- `outbox_events` is indexed on `(status, available_at)`, the filter the relay's claim uses. `monthly_totals` is unique per user, account, month, category and kind, and treats a missing category as one value, so an uncategorized row cannot repeat. `CHECK` rules for both are hand-written in the migration.
 - `category_suggestions` is unique per transaction and indexed on `(user_id, status)`. Hand-written `CHECK` rules keep confidence between 0 and 1, tie `resolved_at` to a non-pending status, and tie `chosen_category_id` to the corrected status.
 - `transactions.payee_key` is a plain column kept up to date by a database trigger that calls the SQL function `clean_payee` on insert and whenever the merchant, description or kind is set. It has a partial index on `(user_id, kind, payee_key, effective_date)` for posted rows that have a key. It started as a generated column, but changing a generated column's rules rewrites the whole table under a lock that blocks all reads and writes. Changing the cleaning rules is now a migration that replaces the function (instant) followed by the batched backfill described in doc 05, section 19.
 - `recurring_candidates` is unique per `(user_id, kind, payee_key)` and indexed on `(user_id, status)`. Hand-written `CHECK` rules keep the kind to income or expense, confidence between 0 and 1, the amount and the count positive, and `resolved_at` set exactly when the status is not pending.
@@ -196,6 +196,6 @@ The login tables carry a lowercase-email rule and a both-or-neither rule for the
 - **Currency and money type:** INR only in v0.1, `BIGINT` and `bigint`.
 - **Deletion:** deleting an account removes all of its data; uploaded files are not kept.
 - **Balance:** calculated from the opening balance and posted movements, and labeled as calculated.
-- **Events:** saved in an outbox table in the same database transaction as the change and delivered by a worker ([ADR 0005](adr/0005-transactional-outbox.md)).
+- **Events:** saved in an outbox table in the same database transaction as the change and published to Kafka by a relay ([ADR 0005](adr/0005-transactional-outbox.md), [ADR 0006](adr/0006-kafka-event-backbone.md)).
 
 Still to write before any real user: a fuller retention and privacy policy.

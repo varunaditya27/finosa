@@ -64,7 +64,7 @@ The assistant must separate observed data, inference and recommendation.
 
 One recorded transaction can trigger several independent reactions: refresh totals, suggest a category, check for recurring patterns, send a notification. Events let those happen without making the transaction write wait for each of them.
 
-The path is incremental: in-memory events first, as a learning step (M5), then durable delivery through a transactional outbox and a worker (M6). A message broker is a later decision.
+The path is incremental: in-memory events first, as a learning step (M5), then durable delivery through a transactional outbox and a worker (M6). Kafka was added behind the outbox in M8.
 
 ## 8. What FinOSA is not
 

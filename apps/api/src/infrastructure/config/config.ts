@@ -12,7 +12,7 @@ const fields = z.object({
     .default("")
     .transform((list) => list.split(",").map((origin) => origin.trim()).filter(Boolean))
     .refine((origins) => origins.every((o) => URL.canParse(o) && new URL(o).origin === o), "each entry must be an origin: scheme, host and optional port, no path or trailing slash"),
-  // Kafka servers as comma-separated host:port pairs. Only the relay (npm run relay) needs it.
+  // Kafka servers as comma-separated host:port pairs. The relay, the consumers and `npm run dlt` need it.
   KAFKA_BROKERS: z.string().min(1).optional(),
   // The main Kafka topic. Only the crash drill changes it, so it never touches the development topics or consumer groups.
   KAFKA_TOPIC: z.string().min(1).default("finosa.events"),

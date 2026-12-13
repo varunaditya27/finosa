@@ -165,7 +165,12 @@ export async function runKafkaConsumer(deps: {
           consumer.pause(partitions);
           const timer = setTimeout(() => {
             timers.delete(timer);
-            consumer.resume(partitions);
+            try {
+              consumer.resume(partitions);
+            } catch (resumeError) {
+              // resume throws once the consumer is disconnected. Raising it from a timer would crash the process.
+              logger.warn({ consumer: name, resumeError }, "could not resume a paused partition");
+            }
           }, err.waitMs);
           timers.add(timer);
         }
