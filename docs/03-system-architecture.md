@@ -2,7 +2,7 @@
 
 # System Architecture
 
-Status: design decisions recorded. The API, the mobile app and the outbox worker are built. The Python ML service is built for repeating-payment detection. Components marked "later" (a message broker) do not exist yet.
+Status: design decisions recorded. The API, the mobile app, the outbox relay and the Kafka consumers are built. The Python ML service is built for repeating-payment detection.
 
 </div>
 
@@ -11,10 +11,10 @@ Status: design decisions recorded. The API, the mobile app and the outbox worker
 Start as a modular monolith: one deployable backend, one mobile app, one relational database, with explicit boundaries between application, domain and persistence code. Use events for changes that have independent downstream reactions. Do not use them in place of ordinary function calls.
 
 <p align="center">
-  <img src="diagrams/architecture-overview.png" alt="Mobile app calls the Node.js API over HTTPS; the API reads and writes PostgreSQL; a separate worker polls the database to deliver events and calls a small Python service over HTTP." width="100%">
+  <img src="diagrams/architecture-overview.png" alt="Mobile app calls the Node.js API over HTTPS; the API reads and writes PostgreSQL; a separate relay claims events from the database and publishes them to Kafka; consumers read them from Kafka and call a small Python service over HTTP." width="100%">
 </p>
 
-Essential user-facing writes are synchronous. Reactions that can lag, such as monthly totals, are asynchronous: the API saves an event in the database and a separate worker delivers it.
+Essential user-facing writes are synchronous. Reactions that can lag, such as monthly totals, are asynchronous: the API saves an event in the database, a separate relay publishes it to Kafka, and consumers react to it.
 
 ## 2. Units and responsibilities
 
@@ -23,7 +23,9 @@ Essential user-facing writes are synchronous. Reactions that can lag, such as mo
 | Mobile app | React Native with Expo | UI, input validation, navigation | The ledger as source of truth |
 | API service | Node.js + TypeScript on plain `node:http`, with small supporting libraries such as Zod | Auth boundary, orchestration, validation, domain actions | Long-running AI or background jobs |
 | PostgreSQL | Local Docker database | Durable account and transaction state | Business decisions |
-| Worker | Node.js + TypeScript, a second entry file in `apps/api` | Async processing, event delivery, keeping monthly totals | Primary request validation |
+| Relay | Node.js + TypeScript, an entry file in `apps/api` | Publishing outbox events to Kafka | Primary request validation |
+| Consumers | Node.js + TypeScript, an entry file in `apps/api` | Async processing in three consumer groups: monthly totals, category suggestions, repeating payments | Primary request validation |
+| Kafka | Apache Kafka | Holds the events in order for the consumers, with retry and dead-letter topics | Business rules |
 | ML service | Python 3.12 with FastAPI, in `ml/`, managed by `uv` | Finds repeating payments from dates and amounts it is sent; later model inference and training scripts | Financial truth, ledger writes. Details in [AI and ML Design](07-ai-ml-design.md) |
 | Message broker (optional, later) | RabbitMQ or Kafka, to be evaluated | Durable transport and routing | Authoritative financial data |
 
@@ -32,7 +34,7 @@ The API uses Node's built-in `node:http` module instead of an application framew
 ## 3. Suggested repository layout
 
 <p align="center">
-  <img src="diagrams/repository-layout.svg" alt="Repository layout: apps (the API and worker, and the mobile client), ml (the Python service), docs and infra, with the API split into business modules and an infrastructure folder." width="100%">
+  <img src="diagrams/repository-layout.svg" alt="Repository layout: apps (the API with its relay and consumers, and the mobile client), ml (the Python service), docs and infra, with the API split into business modules and an infrastructure folder." width="100%">
 </p>
 
 Create a directory only when it holds real code. The API is organised by feature first: each module owns its own rules and exposes a narrow interface, so other modules do not reach into its tables. Modules built so far are accounts, categories, transactions, transfers, imports, summaries, suggestions and recurring (plus a health endpoint). Pure rules used by several modules, such as the money amount check, live in `src/shared/`. Code common to all requests (config, HTTP, logging) lives in `src/infrastructure/`. Auth, users, budgets and insights come later. The Python ML service lives in `ml/` at the repo root and is not part of the npm workspaces. `packages/financial-core` is created only if pure money logic must be shared between the API and the mobile app.
@@ -46,12 +48,12 @@ Each feature keeps its layers together (for example `transaction.routes.ts`, `.c
 | Routes | Match an HTTP method and URL, such as `GET /api/v1/transactions` |
 | Middleware | Common request work: authentication, logging, correlation IDs |
 | Controllers | Translate an HTTP request into a service call and a response. No calculations or SQL |
-| Services | Business workflows and rules. Usable without HTTP, including from a background worker |
+| Services | Business workflows and rules. Usable without HTTP, including from a background consumer |
 | Repositories | All database access through Prisma, behind an interface so services can be tested with fakes |
 | Integrations | Isolate outside systems such as a financial-data source or an AI provider |
 | Domain | Financial concepts and rules: money, transactions, balances |
 
-`app.ts` assembles repositories, services and controllers (the composition root: the one place where parts are wired together, passed in as constructor or factory arguments). `server.ts` only starts the network listener, and `worker.ts` starts the outbox worker. Keeping `app.ts` apart lets tests build the app without opening a port.
+`app.ts` assembles repositories, services and controllers (the composition root: the one place where parts are wired together, passed in as constructor or factory arguments). `server.ts` only starts the network listener, and `relay.ts` and `consumers.ts` start the relay and the consumers. Keeping `app.ts` apart lets tests build the app without opening a port.
 
 ## 4. Request flow
 
@@ -62,16 +64,16 @@ For `POST /transactions`:
 3. The application service checks account ownership and runs the domain operation.
 4. The persistence layer writes all required records in one database transaction.
 5. After commit, the API returns the stable transaction ID.
-6. The same database transaction also writes an outbox record, which a separate worker delivers asynchronously (see [ADR 0005](adr/0005-transactional-outbox.md)).
+6. The same database transaction also writes an outbox record, which a separate relay publishes to Kafka asynchronously (see [ADR 0005](adr/0005-transactional-outbox.md) and [ADR 0006](adr/0006-kafka-event-backbone.md)).
 
 <p align="center">
-  <img src="diagrams/record-transaction-sequence.svg" alt="Sequence of recording a transaction: mobile, API, domain logic, PostgreSQL, and a background worker that rebuilds the monthly totals." width="100%">
+  <img src="diagrams/record-transaction-sequence.svg" alt="Sequence of recording a transaction: mobile, API, domain logic, PostgreSQL, and a background relay that claims the outbox record, publishes it to Kafka and marks it delivered." width="100%">
 </p>
 
 ## 5. Command, query, event
 
 - **Command:** a request to do something, such as `RecordTransaction`. It can fail and needs authorization and invariant checks.
-- **Query:** a read, such as monthly spending. Queries read the authoritative tables. The `monthly_totals` table is built by the worker and no endpoint reads it yet.
+- **Query:** a read, such as monthly spending. Queries read the authoritative tables. The `monthly_totals` table is built by a consumer and no endpoint reads it yet.
 - **Event:** a past fact, such as `transaction.recorded.v1`. It is not an instruction to any particular consumer.
 
 Avoid turning an in-process method call into a broker message, or delaying a required write for the sake of architectural purity.
@@ -91,7 +93,7 @@ Design security before collecting real data.
 - Scope every account and transaction query to the authenticated user. Every route needs a signed-in user unless it is marked public (health, sign up, sign in); a route nobody marks is protected.
 - Login is email and password, with a random session token that the server stores only as a hash (ADR 0007). The phone keeps it in secure device storage.
 - Check authorization in application and persistence code, not only by hiding mobile screens.
-- Sign-in and sign-up tries are rate limited per email and per address. TLS is still to be required at hosting time, and the worker's calls to the Python service carry a shared secret but are not encrypted.
+- Sign-in and sign-up tries are rate limited per email and per address. TLS is still to be required at hosting time, and the consumers' calls to the Python service carry a shared secret but are not encrypted.
 - Browsers may call the API only from origins listed in `ALLOWED_ORIGINS`. The phone app sends no origin and is not affected.
 - Never log full bank descriptions, credentials, statement files or secrets.
 - Restrict database credentials and network exposure.
@@ -104,7 +106,7 @@ Settings that must be right when the API sits behind a proxy or load balancer: `
 
 **When events arrive:** built so far are the outbox backlog and the age of the oldest unfinished event (logged every minute, together with how full PostgreSQL's notification queue is, as a warning when anything is quarantined or the queue is more than half full), retry counts, and failure reasons reduced to an error class name. Not built yet: trace IDs across producers and consumers (events carry no correlation id) and alerts on stuck processing.
 
-**Deployment path:** local processes, then Docker Compose, then one hosted API and database, then an optional separate worker, then Kubernetes as a learning milestone rather than an MVP requirement.
+**Deployment path:** local processes, then Docker Compose, then one hosted API and database, then the relay and consumers as separate processes, then Kubernetes as a learning milestone rather than an MVP requirement.
 
 ## 9. Technology decisions
 
@@ -122,9 +124,9 @@ Settings that must be right when the API sits behind a proxy or load balancer: `
 | Prisma ORM, pinned to 7.x | Chosen | Typed data access and managed migrations. The version 8 release candidate is not used until it is stable. Database rules such as `CHECK (amount_minor > 0)` are added by hand-editing the generated migration SQL |
 | npm workspaces | Chosen | Ships with Node.js; no extra tool to learn |
 | Fonts: Petrona and Familjen Grotesk, via `@expo-google-fonts` | Chosen | Distinctive pair that both include the rupee sign and open-licensed. Familjen Grotesk's digits align by default. Petrona needs tabular numerals switched on for any number. Details in the [brand guidelines](../assets/brand/BRAND_GUIDELINES.md) |
-| Outbox table and a polling worker | Chosen ([ADR 0005](adr/0005-transactional-outbox.md)) | Durable delivery with no new infrastructure; PostgreSQL already holds the data |
-| Broker | Deferred (M8) | Choose when consumer delivery needs are shown |
-| Kubernetes | Deferred | Learn once deployments and worker scaling exist |
+| Outbox table and a polling relay | Chosen ([ADR 0005](adr/0005-transactional-outbox.md)) | Durable capture of every event with no loss between the database and Kafka |
+| Broker | Kafka, chosen and built in M8 ([ADR 0006](adr/0006-kafka-event-backbone.md)) | Order per account, replay of history, and a saved place for each consumer |
+| Kubernetes | Deferred | Learn once deployments and consumer scaling exist |
 
 ## 10. Checkpoints before adding a module or service
 

@@ -18,5 +18,35 @@ services:
       timeout: 3s
       retries: 10
 
+  kafka:
+    image: apache/kafka:4.4.0
+    ports:
+      - "127.0.0.1:9092:9092"
+      - "[::1]:9092:9092"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      interval: 5s
+      timeout: 10s
+      retries: 12
+
+  # Runs once and exits. It shares Kafka's network because the broker tells clients to reconnect to localhost:9092.
+  # A partition count cannot be changed safely later (ADR 0006), so the topic must exist before the relay first publishes.
+  kafka-setup:
+    image: apache/kafka:4.4.0
+    network_mode: "service:kafka"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    # Retry and dead-letter topics carry little traffic, so they get 3 partitions (ADR 0006).
+    command:
+      - |
+        create() { /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic "$$1" --partitions "$$2"; }
+        create finosa.events 12
+        for consumer in monthly-totals category-suggestions recurring-detection; do
+          for suffix in retry-1 retry-2 retry-3 dlt; do create "finosa.events.$$consumer.$$suffix" 3; done
+        done
+
 volumes:
   db-data:

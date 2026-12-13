@@ -1,26 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1088 528" width="1088" height="528" role="img" aria-labelledby="event-flow-title event-flow-desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1296 528" width="1296" height="528" role="img" aria-labelledby="event-flow-title event-flow-desc">
 <title id="event-flow-title">From a saved change to its reactions</title>
-<desc id="event-flow-desc">Flow diagram: a write request goes through the transactions service and is committed to PostgreSQL together with an outbox row. A separate outbox worker polls the table and hands each event to three consumers: monthly totals, category suggestions and repeat-payment detection. The repeat-payment consumer asks a Python ML service. Events that keep failing are set aside in quarantine.</desc>
+<desc id="event-flow-desc">Flow diagram: a write request goes through the transactions service and is committed to PostgreSQL together with an outbox row. A relay process claims the row and publishes it to a Kafka topic once Kafka confirms it. Three consumers read the topic: monthly totals, category suggestions and repeat-payment detection. The repeat-payment consumer asks a Python ML service. Events the relay cannot publish are set aside in quarantine.</desc>
 <defs><marker id="event-flow-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#546C68"/></marker><marker id="event-flow-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#8A5413"/></marker></defs>
 <rect width="100%" height="100%" fill="#F8F6EF"/>
 <line x1="134" y1="210" x2="194" y2="210" stroke="#546C68" stroke-width="1.2" marker-end="url(#event-flow-arrow)"/>
 <line x1="302" y1="210" x2="362" y2="210" stroke="#8A5413" stroke-width="1.2" marker-end="url(#event-flow-arrow-accent)"/>
 <line x1="470" y1="210" x2="530" y2="210" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#event-flow-arrow)"/>
-<line x1="638" y1="210" x2="750" y2="210" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#event-flow-arrow)"/>
-<path d="M584,178 V98 Q584,90 592,90 H750" fill="none" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#event-flow-arrow)"/>
-<path d="M602,242 V322 Q602,330 610,330 H750" fill="none" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#event-flow-arrow)"/>
+<line x1="638" y1="210" x2="710" y2="210" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#event-flow-arrow)"/>
+<line x1="818" y1="210" x2="958" y2="210" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#event-flow-arrow)"/>
+<path d="M764,178 V98 Q764,90 772,90 H958" fill="none" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#event-flow-arrow)"/>
+<path d="M782,242 V322 Q782,330 790,330 H958" fill="none" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#event-flow-arrow)"/>
 <line x1="566" y1="242" x2="566" y2="410" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#event-flow-arrow)"/>
-<line x1="882" y1="330" x2="950" y2="330" stroke="#546C68" stroke-width="1.2" marker-end="url(#event-flow-arrow)"/>
-<rect x="142" y="190" width="44" height="12" rx="2" fill="#F8F6EF"/>
+<line x1="1090" y1="330" x2="1158" y2="330" stroke="#546C68" stroke-width="1.2" marker-end="url(#event-flow-arrow)"/>
+<rect x="142" y="190" width="45" height="12" rx="2" fill="#F8F6EF"/>
 <text x="164" y="199" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">REQUEST</text>
-<rect x="311" y="190" width="42" height="12" rx="2" fill="#F8F6EF"/>
+<rect x="312" y="190" width="39" height="12" rx="2" fill="#F8F6EF"/>
 <text x="332" y="199" fill="#8A5413" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">COMMIT</text>
-<rect x="480" y="190" width="39" height="12" rx="2" fill="#F8F6EF"/>
-<text x="500" y="199" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">POLLED</text>
-<rect x="677" y="190" width="34" height="12" rx="2" fill="#F8F6EF"/>
-<text x="694" y="199" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">EVENT</text>
-<rect x="902" y="310" width="29" height="12" rx="2" fill="#F8F6EF"/>
-<text x="916" y="319" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">ASKS</text>
+<rect x="478" y="190" width="45" height="12" rx="2" fill="#F8F6EF"/>
+<text x="500" y="199" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">CLAIMED</text>
+<rect x="646" y="190" width="57" height="12" rx="2" fill="#F8F6EF"/>
+<text x="674" y="199" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">PUBLISHED</text>
+<rect x="872" y="190" width="33" height="12" rx="2" fill="#F8F6EF"/>
+<text x="888" y="199" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">EVENT</text>
+<rect x="1110" y="310" width="27" height="12" rx="2" fill="#F8F6EF"/>
+<text x="1124" y="319" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">ASKS</text>
 <rect x="574" y="373" width="35" height="12" rx="2" fill="#F8F6EF"/>
 <text x="578" y="382" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="start" letter-spacing="0.06em">FAILED</text>
 <rect x="26" y="178" width="108" height="64" rx="6" fill="#F8F6EF"/>
@@ -38,36 +41,41 @@
 <text x="416" y="228" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">outbox row</text>
 <rect x="530" y="178" width="108" height="64" rx="6" fill="#F8F6EF"/>
 <rect x="530" y="178" width="108" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="584" y="208" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Outbox worker</text>
+<text x="584" y="208" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Relay</text>
 <text x="584" y="226" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">separate process</text>
-<rect x="750" y="58" width="132" height="64" rx="6" fill="#F8F6EF"/>
-<rect x="750" y="58" width="132" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="816" y="80" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Monthly totals</text>
-<text x="816" y="96" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">consumer writes</text>
-<text x="816" y="108" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">monthly_totals</text>
-<rect x="750" y="178" width="132" height="64" rx="6" fill="#F8F6EF"/>
-<rect x="750" y="178" width="132" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="816" y="200" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Suggestions</text>
-<text x="816" y="216" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">consumer writes</text>
-<text x="816" y="228" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">category_suggestions</text>
-<rect x="750" y="298" width="132" height="64" rx="6" fill="#F8F6EF"/>
-<rect x="750" y="298" width="132" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="816" y="320" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Repeat payments</text>
-<text x="816" y="336" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">consumer writes</text>
-<text x="816" y="348" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">recurring_candidates</text>
-<rect x="950" y="298" width="108" height="64" rx="6" fill="#F8F6EF"/>
-<rect x="950" y="298" width="108" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="1004" y="328" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">ML service</text>
-<text x="1004" y="346" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">Python, FastAPI</text>
+<rect x="710" y="178" width="108" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="710" y="178" width="108" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="764" y="200" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Kafka</text>
+<text x="764" y="216" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">finosa.events</text>
+<text x="764" y="228" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">one topic</text>
+<rect x="958" y="58" width="132" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="958" y="58" width="132" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="1024" y="80" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Monthly totals</text>
+<text x="1024" y="96" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">consumer writes</text>
+<text x="1024" y="108" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">monthly_totals</text>
+<rect x="958" y="178" width="132" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="958" y="178" width="132" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="1024" y="200" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Suggestions</text>
+<text x="1024" y="216" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">consumer writes</text>
+<text x="1024" y="228" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">category_suggestions</text>
+<rect x="958" y="298" width="132" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="958" y="298" width="132" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="1024" y="320" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Repeat payments</text>
+<text x="1024" y="336" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">consumer writes</text>
+<text x="1024" y="348" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">recurring_candidates</text>
+<rect x="1158" y="298" width="108" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="1158" y="298" width="108" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="1212" y="328" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">ML service</text>
+<text x="1212" y="346" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">Python, FastAPI</text>
 <rect x="530" y="410" width="108" height="64" rx="6" fill="#F8F6EF"/>
 <rect x="530" y="410" width="108" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
 <text x="584" y="440" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Quarantine</text>
 <text x="584" y="458" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">kept for review</text>
-<line x1="30" y1="496" x2="1058" y2="496" stroke="rgba(20,60,58,0.12)" stroke-width="0.8"/>
-<line x1="343" y1="509" x2="371" y2="509" stroke="#546C68" stroke-width="1.2" marker-end="url(#event-flow-arrow)"/>
-<text x="379" y="512" fill="#546C68" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="start" letter-spacing="0.06em">SYNCHRONOUS</text>
-<line x1="480" y1="509" x2="508" y2="509" stroke="#8A5413" stroke-width="1.2" marker-end="url(#event-flow-arrow-accent)"/>
-<text x="516" y="512" fill="#546C68" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="start" letter-spacing="0.06em">SAME-COMMIT WRITE</text>
-<line x1="643" y1="509" x2="671" y2="509" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#event-flow-arrow)"/>
-<text x="679" y="512" fill="#546C68" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="start" letter-spacing="0.06em">ASYNCHRONOUS</text>
+<line x1="30" y1="496" x2="1266" y2="496" stroke="rgba(20,60,58,0.12)" stroke-width="0.8"/>
+<line x1="447" y1="509" x2="475" y2="509" stroke="#546C68" stroke-width="1.2" marker-end="url(#event-flow-arrow)"/>
+<text x="483" y="512" fill="#546C68" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="start" letter-spacing="0.06em">SYNCHRONOUS</text>
+<line x1="584" y1="509" x2="612" y2="509" stroke="#8A5413" stroke-width="1.2" marker-end="url(#event-flow-arrow-accent)"/>
+<text x="620" y="512" fill="#546C68" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="start" letter-spacing="0.06em">SAME-COMMIT WRITE</text>
+<line x1="747" y1="509" x2="775" y2="509" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#event-flow-arrow)"/>
+<text x="783" y="512" fill="#546C68" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="start" letter-spacing="0.06em">ASYNCHRONOUS</text>
 </svg>
