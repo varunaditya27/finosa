@@ -58,7 +58,10 @@ def shared_secret() -> str:
 
 
 def require_secret(authorization: Annotated[str | None, Header()] = None) -> None:
-    sent = authorization.removeprefix("Bearer ") if authorization and authorization.startswith("Bearer ") else ""
+    # The scheme name is not case sensitive (RFC 9110), so "bearer" and "BEARER" are accepted too.
+    scheme, _, sent = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer":
+        sent = ""
     # compare_digest takes the same time wherever the first difference is, so timing does not reveal the secret.
     if not hmac.compare_digest(sent.encode(), shared_secret().encode()):
         raise HTTPException(status_code=401, detail="Unauthorized", headers={"WWW-Authenticate": "Bearer"})

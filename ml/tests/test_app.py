@@ -78,6 +78,12 @@ def test_refuses_a_request_without_the_shared_secret(headers):
     assert res.headers["www-authenticate"] == "Bearer"
 
 
+@pytest.mark.parametrize("scheme", ["Bearer", "bearer", "BEARER"])
+def test_accepts_the_scheme_in_any_letter_case(scheme):
+    res = TestClient(app).post("/recurring/detect", json={"payments": MONTHLY}, headers={"Authorization": f"{scheme} {SECRET}"})
+    assert res.status_code == 200
+
+
 def test_refuses_before_looking_at_the_body():
     assert TestClient(app).post("/recurring/detect", json={}).status_code == 401
 

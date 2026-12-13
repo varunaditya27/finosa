@@ -88,6 +88,12 @@ describe("routes that need a session", () => {
     expect((await call("GET", `${API}/accounts`, token)).status).toBe(401);
   });
 
+  it.each(["Bearer", "bearer", "BEARER"])("accepts the %s scheme in any letter case", async (scheme) => {
+    const token = await signup("asha@example.com");
+    const res = await fetch(`${server.baseUrl}${API}/accounts`, { headers: { authorization: `${scheme} ${token}` } });
+    expect(res.status).toBe(200);
+  });
+
   it("accepts a good token", async () => {
     const token = await signup("asha@example.com");
     expect((await call("GET", `${API}/accounts`, token)).status).toBe(200);
