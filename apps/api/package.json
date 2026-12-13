@@ -10,6 +10,7 @@
     "consumers": "tsx --env-file-if-exists=.env src/consumers.ts",
     "requeue": "tsx --env-file=.env scripts/ops/requeue.ts",
     "dlt": "tsx --env-file-if-exists=.env scripts/ops/dlt.ts",
+    "drill:kafka": "tsx --env-file=.env scripts/drill/kafka.ts",
     "reconcile": "tsx --env-file=.env scripts/ops/reconcile.ts",
     "bench:outbox": "tsx --env-file=.env scripts/bench/outbox.ts",
     "db:generate": "node --env-file=.env ../../node_modules/prisma/build/index.js generate",
