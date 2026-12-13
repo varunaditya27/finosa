@@ -30,7 +30,7 @@ FinOSA aims to pull that into one picture: what happened, why it matters, what i
 ## Architecture
 
 <p align="center">
-  <img src="docs/diagrams/architecture-overview.png" alt="A React Native mobile app calls a Node.js API over HTTPS, which reads and writes PostgreSQL; a separate Node.js worker polls PostgreSQL to deliver events and calls a small Python service over HTTP." width="90%">
+  <img src="docs/diagrams/architecture-overview.png" alt="A React Native mobile app calls a Node.js API over HTTPS, which reads and writes PostgreSQL; a Node.js relay claims events from PostgreSQL and publishes them to Kafka, and Node.js consumers read them from Kafka and call a small Python service over HTTP." width="90%">
 </p>
 
 One mobile app, one backend and one database, plus a relay and consumer processes that publish and handle the events saved in the database, through Kafka. Built with TypeScript, Prisma, Zod and npm workspaces. The [System Architecture](docs/03-system-architecture.md) doc has the details and the reasons behind each choice.

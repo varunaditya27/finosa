@@ -11,7 +11,7 @@ Status: design decisions recorded. The API, the mobile app, the outbox relay and
 Start as a modular monolith: one deployable backend, one mobile app, one relational database, with explicit boundaries between application, domain and persistence code. Use events for changes that have independent downstream reactions. Do not use them in place of ordinary function calls.
 
 <p align="center">
-  <img src="diagrams/architecture-overview.png" alt="Mobile app calls the Node.js API over HTTPS; the API reads and writes PostgreSQL; a separate worker polls the database to deliver events and calls a small Python service over HTTP." width="100%">
+  <img src="diagrams/architecture-overview.png" alt="Mobile app calls the Node.js API over HTTPS; the API reads and writes PostgreSQL; a separate relay claims events from the database and publishes them to Kafka; consumers read them from Kafka and call a small Python service over HTTP." width="100%">
 </p>
 
 Essential user-facing writes are synchronous. Reactions that can lag, such as monthly totals, are asynchronous: the API saves an event in the database, a separate relay publishes it to Kafka, and consumers react to it.
