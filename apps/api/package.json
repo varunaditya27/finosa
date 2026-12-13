@@ -8,6 +8,7 @@
     "dev": "tsx --env-file-if-exists=.env src/server.ts",
     "worker": "tsx --env-file-if-exists=.env src/worker.ts",
     "relay": "tsx --env-file-if-exists=.env src/relay.ts",
+    "consumers": "tsx --env-file-if-exists=.env src/consumers.ts",
     "requeue": "tsx --env-file=.env scripts/ops/requeue.ts",
     "reconcile": "tsx --env-file=.env scripts/ops/reconcile.ts",
     "drill:workers": "tsx --env-file=.env scripts/drill/workers.ts",
