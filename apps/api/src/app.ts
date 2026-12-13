@@ -26,6 +26,9 @@ import { createSuggestionService } from "./modules/suggestions/suggestions.servi
 import { createRecurringRepository } from "./modules/recurring/recurring.repository.ts";
 import { createRecurringRoutes } from "./modules/recurring/recurring.routes.ts";
 import { createRecurringService } from "./modules/recurring/recurring.service.ts";
+import { createAuthRoutes } from "./modules/auth/auth.routes.ts";
+import { createAuthService } from "./modules/auth/auth.service.ts";
+import { createSessionService } from "./modules/auth/sessions.ts";
 import { healthRoutes } from "./modules/health/health.routes.ts";
 
 const API_PREFIX = "/api/v1";
@@ -40,9 +43,11 @@ export function createApp({ logger, db }: { logger: Logger; db: PrismaClient }):
   const summaryService = createSummaryService({ summaries: createSummaryRepository(db), accounts: accountService });
   const importService = createImportService({ imports: createImportRepository(db), accounts: accountService });
   const transferService = createTransferService({ transfers: createTransferRepository(db), accounts: accountService });
+  const sessionService = createSessionService(db);
   const routes = [
     ...healthRoutes,
     ...underApiPrefix([
+      ...createAuthRoutes(createAuthService(db, sessionService), sessionService),
       ...createAccountRoutes(accountService),
       ...createTransactionRoutes(transactionService),
       ...createSummaryRoutes(summaryService),
