@@ -91,7 +91,7 @@ Design security before collecting real data.
 - Scope every account and transaction query to the authenticated user. Every route needs a signed-in user unless it is marked public (health, sign up, sign in); a route nobody marks is protected.
 - Login is email and password, with a random session token that the server stores only as a hash (ADR 0007). The phone keeps it in secure device storage.
 - Check authorization in application and persistence code, not only by hiding mobile screens.
-- Failed sign-ins are rate limited per email and per address. TLS is still to be required at hosting time, and the worker's calls to the Python service carry a shared secret but are not encrypted.
+- Sign-in and sign-up tries are rate limited per email and per address. TLS is still to be required at hosting time, and the worker's calls to the Python service carry a shared secret but are not encrypted.
 - Browsers may call the API only from origins listed in `ALLOWED_ORIGINS`. The phone app sends no origin and is not affected.
 - Never log full bank descriptions, credentials, statement files or secrets.
 - Restrict database credentials and network exposure.
