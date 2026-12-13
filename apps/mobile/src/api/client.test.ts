@@ -1,4 +1,7 @@
+import { clearToken, onUnauthorized, saveToken } from "@/auth/session";
 import { ApiError, apiFetch } from "./client";
+
+jest.mock("expo-secure-store", () => ({ isAvailableAsync: async () => false }));
 
 const original = globalThis.fetch;
 const fetchMock = jest.fn();
@@ -91,5 +94,45 @@ describe("apiFetch", () => {
 
     await expect(apiFetch("/x")).rejects.toThrow("EXPO_PUBLIC_API_URL");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  describe("signed in", () => {
+    const refused = jest.fn();
+    beforeEach(async () => {
+      await clearToken();
+      refused.mockReset();
+      onUnauthorized(refused);
+    });
+    afterAll(() => onUnauthorized(null));
+
+    it("sends the session token as a bearer header, and nothing when signed out", async () => {
+      fetchMock.mockImplementation(() => reply(200, []));
+      await apiFetch("/api/v1/accounts");
+      expect(fetchMock.mock.calls[0][1].headers.authorization).toBeUndefined();
+
+      await saveToken("abc");
+      await apiFetch("/api/v1/accounts", { headers: { "Idempotency-Key": "k1" } });
+      expect(fetchMock.mock.calls[1][1].headers).toMatchObject({ authorization: "Bearer abc", "Idempotency-Key": "k1" });
+    });
+
+    it("tells the app to sign out when the server refuses a token it sent", async () => {
+      await saveToken("abc");
+      fetchMock.mockReturnValue(reply(401, { title: "Unauthorized", status: 401 }, "application/problem+json"));
+      await expect(apiFetch("/api/v1/accounts")).rejects.toMatchObject({ status: 401 });
+      expect(refused).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not sign out on a 401 when no token was sent, such as a wrong password", async () => {
+      fetchMock.mockReturnValue(reply(401, { title: "Unauthorized", status: 401, detail: "Email or password is wrong." }, "application/problem+json"));
+      await expect(apiFetch("/api/v1/auth/login", { method: "POST", body: {} })).rejects.toMatchObject({ message: "Email or password is wrong." });
+      expect(refused).not.toHaveBeenCalled();
+    });
+
+    it("does not sign out on other errors", async () => {
+      await saveToken("abc");
+      fetchMock.mockReturnValue(reply(403, { title: "Forbidden", status: 403 }, "application/problem+json"));
+      await expect(apiFetch("/x")).rejects.toMatchObject({ status: 403 });
+      expect(refused).not.toHaveBeenCalled();
+    });
   });
 });

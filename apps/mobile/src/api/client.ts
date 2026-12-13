@@ -1,3 +1,5 @@
+import { getToken, notifyUnauthorized } from "@/auth/session";
+
 export type FieldError = { path: string; message: string };
 
 /** Status 0 means the server could not be reached at all. */
@@ -22,11 +24,16 @@ export async function apiFetch<T = unknown>(path: string, { method = "GET", body
   const base = process.env.EXPO_PUBLIC_API_URL;
   if (!base) throw new Error("EXPO_PUBLIC_API_URL is not set. Copy .env.example to .env and restart the dev server.");
 
+  const token = getToken();
   let response: Response;
   try {
     response = await fetch(`${base}${path}`, {
       method,
-      headers: body === undefined ? headers : { "content-type": "application/json", ...headers },
+      headers: {
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -36,7 +43,11 @@ export async function apiFetch<T = unknown>(path: string, { method = "GET", body
     }
     throw new ApiError(0, "Cannot reach the server. Check your connection and that it is running.");
   }
-  if (!response.ok) throw await toApiError(response);
+  if (!response.ok) {
+    // A 401 with no token sent is just a wrong password; only a refused token means the session is over.
+    if (response.status === 401 && token) notifyUnauthorized();
+    throw await toApiError(response);
+  }
   return (await response.json()) as T;
 }
 
