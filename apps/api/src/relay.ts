@@ -23,7 +23,6 @@ const publish = relayHandler(producer, TOPIC);
 const outbox = createOutboxRepository(db);
 
 // Run one relay at a time: events of one account stay in order only if one process publishes them (ADR 0006).
-// It also must not run beside `npm run worker`, which would claim the same rows.
 const relay = createOutboxWorker({
   outbox,
   logger,
