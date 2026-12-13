@@ -29,5 +29,17 @@ services:
       timeout: 10s
       retries: 12
 
+  # Runs once and exits. It shares Kafka's network because the broker tells clients to reconnect to localhost:9092.
+  # A partition count cannot be changed safely later (ADR 0006), so the topic must exist before the relay first publishes.
+  kafka-setup:
+    image: apache/kafka:4.4.0
+    network_mode: "service:kafka"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: "no"
+    entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
+    command: ["--bootstrap-server", "localhost:9092", "--create", "--if-not-exists", "--topic", "finosa.events", "--partitions", "12"]
+
 volumes:
   db-data:
