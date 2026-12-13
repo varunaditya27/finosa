@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 420" width="1000" height="420" role="img" aria-labelledby="event-code-layout-title event-code-layout-desc">
 <title id="event-code-layout-title">Where the event code lives</title>
-<desc id="event-code-layout-desc">Tree diagram of the folders that hold event code: the transactions module defines the events and writes the outbox row; the summaries, suggestions and recurring modules each hold a consumer; the messaging folder holds the outbox claim, the worker loop and the handler combiner; worker.ts starts the worker; and the separate Python ml folder holds the repeat detector the recurring consumer asks.</desc>
+<desc id="event-code-layout-desc">Tree diagram of the folders that hold event code: the transactions module defines the events and writes the outbox row; the summaries, suggestions and recurring modules each hold a consumer; the messaging folder holds the outbox claim and retry loop and the Kafka relay, consumer and dead-letter code; relay.ts and consumers.ts start the two processes; and the separate Python ml folder holds the repeat detector the recurring consumer asks.</desc>
 <defs><marker id="event-code-layout-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#546C68"/></marker><marker id="event-code-layout-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#8A5413"/></marker></defs>
 <rect width="100%" height="100%" fill="#F8F6EF"/>
 <line x1="500" y1="94" x2="500" y2="117" stroke="#546C68" stroke-width="1.2"/>
@@ -22,7 +22,7 @@
 <rect x="420" y="140" width="160" height="64" rx="6" fill="#F8F6EF"/>
 <rect x="420" y="140" width="160" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
 <text x="500" y="170" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">apps/api/src/</text>
-<text x="500" y="188" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">service and worker</text>
+<text x="500" y="188" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">service, relay, consumers</text>
 <rect x="816" y="140" width="148" height="64" rx="6" fill="#F8F6EF"/>
 <rect x="816" y="140" width="148" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
 <text x="890" y="162" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">ml/</text>
@@ -52,11 +52,12 @@
 <rect x="666" y="268" width="148" height="80" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
 <text x="740" y="290" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">infrastructure/messaging/</text>
 <text x="740" y="306" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">outbox.worker.ts</text>
-<text x="740" y="318" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">combine-handlers.ts</text>
+<text x="740" y="318" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">kafka.*.ts</text>
 <rect x="826" y="268" width="148" height="80" rx="6" fill="#F8F6EF"/>
 <rect x="826" y="268" width="148" height="80" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
-<text x="900" y="298" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">worker.ts</text>
-<text x="900" y="316" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">starts the worker</text>
+<text x="900" y="290" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">relay.ts</text>
+<text x="900" y="306" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">consumers.ts</text>
+<text x="900" y="318" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">start the processes</text>
 <line x1="30" y1="380" x2="970" y2="380" stroke="rgba(20,60,58,0.12)" stroke-width="0.8"/>
 <rect x="433" y="388" width="14" height="10" rx="2" fill="rgba(227,184,78,0.20)" stroke="#8A5413" stroke-width="1"/>
 <text x="455" y="396" fill="#546C68" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="start" letter-spacing="0.06em">EVENTS ARE DEFINED HERE</text>

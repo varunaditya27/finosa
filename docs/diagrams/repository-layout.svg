@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 520" width="1000" height="520" role="img" aria-labelledby="repository-layout-title repository-layout-desc">
 <title id="repository-layout-title">How the repository is organised</title>
-<desc id="repository-layout-desc">Tree diagram of the repository: apps holds the API and worker and the mobile client; ml holds the Python service for repeat detection; docs and infra hold the design documents and the local database; and the API is split into business modules, where the rules live, and an infrastructure folder.</desc>
+<desc id="repository-layout-desc">Tree diagram of the repository: apps holds the API with its relay and consumers and the mobile client; ml holds the Python service for repeat detection; docs and infra hold the design documents and the local database and Kafka; and the API is split into business modules, where the rules live, and an infrastructure folder.</desc>
 <defs><marker id="repository-layout-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#546C68"/></marker><marker id="repository-layout-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#8A5413"/></marker></defs>
 <rect width="100%" height="100%" fill="#F8F6EF"/>
 <line x1="590" y1="94" x2="590" y2="117" stroke="#546C68" stroke-width="1.2"/>
@@ -37,11 +37,11 @@
 <rect x="836" y="140" width="148" height="64" rx="6" fill="#F8F6EF"/>
 <rect x="836" y="140" width="148" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
 <text x="910" y="170" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">infra/</text>
-<text x="910" y="188" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">local database</text>
+<text x="910" y="188" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">local database, Kafka</text>
 <rect x="96" y="252" width="148" height="64" rx="6" fill="#F8F6EF"/>
 <rect x="96" y="252" width="148" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
 <text x="170" y="282" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">api/</text>
-<text x="170" y="300" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">service and worker</text>
+<text x="170" y="300" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">service, relay, consumers</text>
 <rect x="296" y="252" width="148" height="64" rx="6" fill="#F8F6EF"/>
 <rect x="296" y="252" width="148" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
 <text x="370" y="282" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">mobile/</text>
@@ -57,7 +57,7 @@
 <rect x="236" y="364" width="190" height="88" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
 <text x="331" y="386" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">src/infrastructure/</text>
 <text x="331" y="402" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">config, database, HTTP,</text>
-<text x="331" y="414" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">messaging (outbox)</text>
+<text x="331" y="414" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">messaging (outbox, Kafka)</text>
 <line x1="30" y1="480" x2="970" y2="480" stroke="rgba(20,60,58,0.12)" stroke-width="0.8"/>
 <rect x="432" y="488" width="14" height="10" rx="2" fill="rgba(227,184,78,0.20)" stroke="#8A5413" stroke-width="1"/>
 <text x="454" y="496" fill="#546C68" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="start" letter-spacing="0.06em">BUSINESS RULES LIVE HERE</text>

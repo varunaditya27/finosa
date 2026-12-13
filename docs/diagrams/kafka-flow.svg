@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1186 436" width="1186" height="436" role="img" aria-labelledby="kafka-flow-title kafka-flow-desc">
+<title id="kafka-flow-title">From the outbox to Kafka and the consumers</title>
+<desc id="kafka-flow-desc">Flow diagram: the relay claims rows from the outbox table in PostgreSQL and publishes them to the Kafka topic finosa.events, which has 12 partitions and is keyed by account id. Each of three consumers, monthly totals, suggestions and repeat payments, reads every event in a consumer group of its own. A failed event goes to that consumer's retry topics, which wait 5 seconds, 30 seconds and 5 minutes and hand it back to the consumer. An event that still fails is parked in that consumer's dead-letter topic.</desc>
+<defs><marker id="kafka-flow-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#546C68"/></marker><marker id="kafka-flow-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#8A5413"/></marker></defs>
+<rect width="100%" height="100%" fill="#F8F6EF"/>
+<line x1="134" y1="222" x2="194" y2="222" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kafka-flow-arrow)"/>
+<line x1="302" y1="222" x2="362" y2="222" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kafka-flow-arrow)"/>
+<path d="M428,190 V100 Q428,92 436,92 H620" fill="none" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kafka-flow-arrow)"/>
+<line x1="494" y1="222" x2="620" y2="222" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kafka-flow-arrow)"/>
+<path d="M446,254 V344 Q446,352 454,352 H620" fill="none" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kafka-flow-arrow)"/>
+<line x1="760" y1="92" x2="850" y2="92" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kafka-flow-arrow)"/>
+<line x1="958" y1="92" x2="1048" y2="92" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kafka-flow-arrow)"/>
+<path d="M904,60 V44 H690 V58" fill="none" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kafka-flow-arrow)"/>
+<line x1="760" y1="222" x2="850" y2="222" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kafka-flow-arrow)"/>
+<line x1="958" y1="222" x2="1048" y2="222" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kafka-flow-arrow)"/>
+<path d="M904,190 V174 H690 V188" fill="none" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kafka-flow-arrow)"/>
+<line x1="760" y1="352" x2="850" y2="352" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kafka-flow-arrow)"/>
+<line x1="958" y1="352" x2="1048" y2="352" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kafka-flow-arrow)"/>
+<path d="M904,320 V304 H690 V318" fill="none" stroke="#546C68" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#kafka-flow-arrow)"/>
+<rect x="142" y="202" width="45" height="12" rx="2" fill="#F8F6EF"/>
+<text x="164" y="211" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">CLAIMED</text>
+<rect x="304" y="202" width="57" height="12" rx="2" fill="#F8F6EF"/>
+<text x="332" y="211" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">PUBLISHED</text>
+<rect x="540" y="202" width="33" height="12" rx="2" fill="#F8F6EF"/>
+<text x="557" y="211" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">EVENT</text>
+<rect x="786" y="72" width="39" height="12" rx="2" fill="#F8F6EF"/>
+<text x="805" y="81" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">FAILED</text>
+<rect x="969" y="72" width="68" height="12" rx="2" fill="#F8F6EF"/>
+<text x="1003" y="81" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">STILL FAILS</text>
+<rect x="754" y="39" width="86" height="12" rx="2" fill="#F8F6EF"/>
+<text x="797" y="48" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">AFTER THE WAIT</text>
+<rect x="786" y="202" width="39" height="12" rx="2" fill="#F8F6EF"/>
+<text x="805" y="211" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">FAILED</text>
+<rect x="969" y="202" width="68" height="12" rx="2" fill="#F8F6EF"/>
+<text x="1003" y="211" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">STILL FAILS</text>
+<rect x="754" y="169" width="86" height="12" rx="2" fill="#F8F6EF"/>
+<text x="797" y="178" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">AFTER THE WAIT</text>
+<rect x="786" y="332" width="39" height="12" rx="2" fill="#F8F6EF"/>
+<text x="805" y="341" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">FAILED</text>
+<rect x="969" y="332" width="68" height="12" rx="2" fill="#F8F6EF"/>
+<text x="1003" y="341" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">STILL FAILS</text>
+<rect x="754" y="299" width="86" height="12" rx="2" fill="#F8F6EF"/>
+<text x="797" y="308" fill="#4E6864" font-size="8" font-weight="600" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle" letter-spacing="0.06em">AFTER THE WAIT</text>
+<rect x="620" y="60" width="140" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="620" y="60" width="140" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="690" y="90" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Monthly totals</text>
+<text x="690" y="108" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">own consumer group</text>
+<rect x="850" y="60" width="108" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="850" y="60" width="108" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="904" y="90" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Retry topics</text>
+<text x="904" y="108" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">5 s, 30 s, 5 min</text>
+<rect x="1048" y="60" width="108" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="1048" y="60" width="108" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="1102" y="90" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Dead letters</text>
+<text x="1102" y="108" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">npm run dlt</text>
+<rect x="620" y="190" width="140" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="620" y="190" width="140" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="690" y="220" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Suggestions</text>
+<text x="690" y="238" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">own consumer group</text>
+<rect x="850" y="190" width="108" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="850" y="190" width="108" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="904" y="220" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Retry topics</text>
+<text x="904" y="238" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">5 s, 30 s, 5 min</text>
+<rect x="1048" y="190" width="108" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="1048" y="190" width="108" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="1102" y="220" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Dead letters</text>
+<text x="1102" y="238" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">npm run dlt</text>
+<rect x="620" y="320" width="140" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="620" y="320" width="140" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="690" y="350" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Repeat payments</text>
+<text x="690" y="368" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">own consumer group</text>
+<rect x="850" y="320" width="108" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="850" y="320" width="108" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="904" y="350" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Retry topics</text>
+<text x="904" y="368" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">5 s, 30 s, 5 min</text>
+<rect x="1048" y="320" width="108" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="1048" y="320" width="108" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="1102" y="350" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Dead letters</text>
+<text x="1102" y="368" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">npm run dlt</text>
+<rect x="26" y="190" width="108" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="26" y="190" width="108" height="64" rx="6" fill="rgba(227,184,78,0.20)" stroke="#8A5413" stroke-width="1"/>
+<text x="80" y="220" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">PostgreSQL</text>
+<text x="80" y="238" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">outbox table</text>
+<rect x="194" y="190" width="108" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="194" y="190" width="108" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="248" y="212" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">Relay</text>
+<text x="248" y="228" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">waits for Kafka</text>
+<text x="248" y="240" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">to confirm</text>
+<rect x="362" y="190" width="132" height="64" rx="6" fill="#F8F6EF"/>
+<rect x="362" y="190" width="132" height="64" rx="6" fill="#FFFFFF" stroke="#546C68" stroke-width="1"/>
+<text x="428" y="212" fill="#143C3A" font-size="12" font-weight="600" font-family="Petrona, Georgia, 'Times New Roman', serif" text-anchor="middle">finosa.events</text>
+<text x="428" y="228" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">12 partitions</text>
+<text x="428" y="240" fill="#546C68" font-size="9" font-weight="400" font-family="'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" text-anchor="middle">key = account id</text>
+</svg>
