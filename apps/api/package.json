@@ -10,6 +10,7 @@
     "relay": "tsx --env-file-if-exists=.env src/relay.ts",
     "consumers": "tsx --env-file-if-exists=.env src/consumers.ts",
     "requeue": "tsx --env-file=.env scripts/ops/requeue.ts",
+    "dlt": "tsx --env-file-if-exists=.env scripts/ops/dlt.ts",
     "reconcile": "tsx --env-file=.env scripts/ops/reconcile.ts",
     "drill:workers": "tsx --env-file=.env scripts/drill/workers.ts",
     "bench:outbox": "tsx --env-file=.env scripts/bench/outbox.ts",

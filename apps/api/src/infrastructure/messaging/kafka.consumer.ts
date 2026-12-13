@@ -115,6 +115,23 @@ function kafkaLogger(logger: Logger): KafkaJS.Logger {
 
 const text = (value: Buffer | string | null | undefined) => (value == null ? "" : value.toString());
 
+/** Turns what the Kafka client delivers (bytes) into the strings the rest of the code uses. */
+export function toKafkaMessage(
+  topic: string,
+  partition: number,
+  message: { offset: string; timestamp: string; key?: Buffer | null; value?: Buffer | null; headers?: Record<string, unknown> },
+): KafkaMessage {
+  return {
+    topic,
+    partition,
+    offset: message.offset,
+    timestamp: message.timestamp,
+    key: text(message.key),
+    value: text(message.value),
+    headers: Object.fromEntries(Object.entries(message.headers ?? {}).map(([k, v]) => [k, text(v as Buffer | string)])),
+  };
+}
+
 /**
  * Reads the main topic and this consumer's retry topics in a group named after the consumer, so it keeps its own place.
  * A message is done when the processor returns. If it throws, Kafka delivers the message again, and the offset is not saved.
@@ -140,15 +157,7 @@ export async function runKafkaConsumer(deps: {
   await consumer.run({
     eachMessage: async ({ topic, partition, message }) => {
       try {
-        await process({
-          topic,
-          partition,
-          offset: message.offset,
-          timestamp: message.timestamp,
-          key: text(message.key),
-          value: text(message.value),
-          headers: Object.fromEntries(Object.entries(message.headers ?? {}).map(([k, v]) => [k, text(v as Buffer | string)])),
-        });
+        await process(toKafkaMessage(topic, partition, message));
       } catch (err) {
         if (err instanceof NotDueYet) {
           // Waiting inside the handler would look like a dead consumer to Kafka, so pause just this partition instead.
