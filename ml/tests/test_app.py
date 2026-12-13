@@ -2,8 +2,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from finosa_ml.app import app
+from tests.conftest import SECRET
 
-client = TestClient(app)
+client = TestClient(app, headers={"Authorization": f"Bearer {SECRET}"})
 
 MONTHLY = [
     {"date": "2026-09-14", "amountMinor": "64900"},
@@ -59,3 +60,40 @@ def test_answers_null_when_there_is_no_pattern():
 )
 def test_rejects_bad_input_with_422(body):
     assert post(body).status_code == 422
+
+
+WRONG_HEADERS = {
+    "missing": {},
+    "wrong-secret": {"Authorization": "Bearer not-the-secret"},
+    "wrong-scheme": {"Authorization": f"Basic {SECRET}"},
+    "no-scheme": {"Authorization": SECRET},
+    "empty": {"Authorization": "Bearer "},
+}
+
+
+@pytest.mark.parametrize("headers", WRONG_HEADERS.values(), ids=WRONG_HEADERS.keys())
+def test_refuses_a_request_without_the_shared_secret(headers):
+    res = TestClient(app).post("/recurring/detect", json={"payments": MONTHLY}, headers=headers)
+    assert res.status_code == 401
+    assert res.headers["www-authenticate"] == "Bearer"
+
+
+def test_refuses_before_looking_at_the_body():
+    assert TestClient(app).post("/recurring/detect", json={}).status_code == 401
+
+
+@pytest.mark.parametrize("secret", [None, "", "too-short"], ids=["unset", "empty", "short"])
+def test_will_not_start_without_a_long_enough_secret(monkeypatch, secret):
+    if secret is None:
+        monkeypatch.delenv("ML_SHARED_SECRET")
+    else:
+        monkeypatch.setenv("ML_SHARED_SECRET", secret)
+    with pytest.raises(RuntimeError, match="ML_SHARED_SECRET"):
+        with TestClient(app):
+            pass
+
+
+def test_refuses_every_request_if_the_secret_vanishes(monkeypatch):
+    monkeypatch.delenv("ML_SHARED_SECRET")
+    with pytest.raises(RuntimeError, match="ML_SHARED_SECRET"):
+        client.post("/recurring/detect", json={"payments": MONTHLY})
