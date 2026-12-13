@@ -1,3 +1,4 @@
+import { KafkaJS } from "@confluentinc/kafka-javascript";
 import { z } from "zod";
 import { PermanentFailure, type OutboxHandler } from "./outbox.worker.ts";
 
@@ -7,6 +8,18 @@ export interface RelayProducer {
     topic: string;
     messages: { key: string; value: string; headers: Record<string, string> }[];
   }): Promise<unknown>;
+}
+
+/**
+ * A connected producer that waits for every in-sync copy to confirm each write (`acks: -1`) and drops duplicates its own retries would
+ * make (`idempotent`). A crash after the confirmation but before the row is marked delivered can still publish an event twice.
+ */
+export async function createRelayProducer(brokers: string) {
+  const producer = new KafkaJS.Kafka({ kafkaJS: { brokers: brokers.split(","), logLevel: KafkaJS.logLevel.ERROR } }).producer({
+    kafkaJS: { idempotent: true, acks: -1 },
+  });
+  await producer.connect();
+  return producer;
 }
 
 const envelope = z.object({ payload: z.object({ accountId: z.uuid() }) });
