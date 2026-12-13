@@ -276,6 +276,7 @@ Recorded so that a later session can pick them up. Last updated 2026-12-13, afte
 | The payee-key index is 777 MB on a 1,742 MB table (about 19% more storage), and the new column and index must be written on every insert. | A real storage and write cost of the design, found at scale. | Keep the index partial and narrow, and revisit if storage or write cost matters. |
 | The scale check never ran cold-cache, never ran the API and the worker together, never repeated a run, and used invented data. | The numbers may be better than a cold, busy system would give. | Repeat on a machine whose memory is smaller than the data, with API load running, several times. |
 | One consumer that keeps failing holds an event back from the consumers after it, and the event is quarantined for all of them. | One bad consumer can cost the others their event. | Separate progress per consumer, decided in M8 (ADR 0006). |
+| Only one relay process may publish from the outbox to Kafka, so events of one account keep their order (ADR 0006). Its capacity is unmeasured. | The relay's throughput and a restart's delay bound how fast events reach Kafka. | Measure it. Past its limit, split the outbox by account hash with one relay per slice. |
 
 ### The mobile app and older small items
 
