@@ -7,6 +7,12 @@ const schema = z.object({
   // The Python service that finds repeating payments. Left unset, the worker simply does not look for them.
   // How many proxies sit between the internet and the API; 0 means callers connect directly. Set it wrong and the rate limit can be dodged or hit everyone at once.
   TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+  // Web pages allowed to call the API from a browser, as comma-separated origins such as https://app.example.com. Empty means none.
+  ALLOWED_ORIGINS: z
+    .string()
+    .default("")
+    .transform((list) => list.split(",").map((origin) => origin.trim()).filter(Boolean))
+    .refine((origins) => origins.every((o) => URL.canParse(o) && new URL(o).origin === o), "each entry must be an origin: scheme, host and optional port, no path or trailing slash"),
   ML_SERVICE_URL: z.url().optional(),
 });
 

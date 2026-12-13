@@ -37,4 +37,15 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ DATABASE_URL, TRUSTED_PROXY_HOPS: "-1" })).toThrow();
     expect(() => loadConfig({ DATABASE_URL, TRUSTED_PROXY_HOPS: "many" })).toThrow();
   });
+
+  it("allows no web page unless told, and accepts only plain origins", () => {
+    expect(loadConfig({ DATABASE_URL }).ALLOWED_ORIGINS).toEqual([]);
+    expect(loadConfig({ DATABASE_URL, ALLOWED_ORIGINS: " https://a.example.com, http://localhost:8081 " }).ALLOWED_ORIGINS).toEqual([
+      "https://a.example.com",
+      "http://localhost:8081",
+    ]);
+    for (const bad of ["*", "a.example.com", "https://a.example.com/", "https://a.example.com/app"]) {
+      expect(() => loadConfig({ DATABASE_URL, ALLOWED_ORIGINS: bad })).toThrow();
+    }
+  });
 });

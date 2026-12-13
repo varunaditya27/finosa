@@ -1,6 +1,7 @@
 import type { RequestListener } from "node:http";
 import type { Logger } from "pino";
 import type { PrismaClient } from "./infrastructure/database/generated/client.ts";
+import { withCors } from "./infrastructure/http/cors.ts";
 import { withRequestHandling } from "./infrastructure/http/pipeline.ts";
 import { createRouter, type Route } from "./infrastructure/http/router.ts";
 import { createAccountRepository } from "./modules/accounts/accounts.repository.ts";
@@ -40,10 +41,12 @@ export function createApp({
   logger,
   db,
   trustedProxyHops = 0,
+  allowedOrigins = [],
 }: {
   logger: Logger;
   db: PrismaClient;
   trustedProxyHops?: number;
+  allowedOrigins?: string[];
 }): RequestListener {
   const accountService = createAccountService(createAccountRepository(db));
   const transactionService = createTransactionService({
@@ -68,5 +71,5 @@ export function createApp({
       ...createRecurringRoutes(createRecurringService(createRecurringRepository(db))),
     ]),
   ], sessionService);
-  return withRequestHandling(createRouter(routes), logger);
+  return withCors(withRequestHandling(createRouter(routes), logger), allowedOrigins);
 }
