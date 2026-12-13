@@ -44,8 +44,9 @@ export async function apiFetch<T = unknown>(path: string, { method = "GET", body
     throw new ApiError(0, "Cannot reach the server. Check your connection and that it is running.");
   }
   if (!response.ok) {
-    // A 401 with no token sent is just a wrong password; only a refused token means the session is over.
-    if (response.status === 401 && token) notifyUnauthorized();
+    // A 401 with no token sent is just a wrong password; only a refused token means the session is over. A late answer for
+    // a token that has since been replaced, by someone else signing in, must not sign the new person out.
+    if (response.status === 401 && token && token === getToken()) notifyUnauthorized();
     throw await toApiError(response);
   }
   if (response.status === 204) return undefined as T;

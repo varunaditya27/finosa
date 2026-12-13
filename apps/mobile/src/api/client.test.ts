@@ -128,6 +128,17 @@ describe("apiFetch", () => {
       expect(refused).toHaveBeenCalledTimes(1);
     });
 
+    it("ignores a late 401 for a token that is no longer the current one", async () => {
+      await saveToken("old");
+      fetchMock.mockImplementation(async () => {
+        // Meanwhile the person signed out and someone else signed in.
+        await saveToken("new");
+        return new Response(JSON.stringify({ title: "Unauthorized", status: 401 }), { status: 401, headers: { "content-type": "application/problem+json" } });
+      });
+      await expect(apiFetch("/api/v1/accounts")).rejects.toMatchObject({ status: 401 });
+      expect(refused).not.toHaveBeenCalled();
+    });
+
     it("does not sign out on a 401 when no token was sent, such as a wrong password", async () => {
       fetchMock.mockReturnValue(reply(401, { title: "Unauthorized", status: 401, detail: "Email or password is wrong." }, "application/problem+json"));
       await expect(apiFetch("/api/v1/auth/login", { method: "POST", body: {} })).rejects.toMatchObject({ message: "Email or password is wrong." });
