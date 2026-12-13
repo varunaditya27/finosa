@@ -32,6 +32,12 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ DATABASE_URL, ML_SHARED_SECRET, ML_SERVICE_URL: "not a url" })).toThrow();
   });
 
+  it("leaves the Kafka addresses unset unless given, and rejects an empty value", () => {
+    expect(loadConfig({ DATABASE_URL }).KAFKA_BROKERS).toBeUndefined();
+    expect(loadConfig({ DATABASE_URL, KAFKA_BROKERS: "localhost:9092" }).KAFKA_BROKERS).toBe("localhost:9092");
+    expect(() => loadConfig({ DATABASE_URL, KAFKA_BROKERS: "" })).toThrow();
+  });
+
   it("trusts no proxy unless told how many, and rejects a bad count", () => {
     expect(loadConfig({ DATABASE_URL }).TRUSTED_PROXY_HOPS).toBe(0);
     expect(loadConfig({ DATABASE_URL, TRUSTED_PROXY_HOPS: "2" }).TRUSTED_PROXY_HOPS).toBe(2);
