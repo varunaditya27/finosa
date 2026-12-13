@@ -133,7 +133,7 @@ export function toKafkaMessage(
 }
 
 /**
- * Reads the main topic and this consumer's retry topics in a group named after the consumer, so it keeps its own place.
+ * Reads the main topic and this consumer's retry topics in a group named after the topic and the consumer, so it keeps its own place.
  * A message is done when the processor returns. If it throws, Kafka delivers the message again, and the offset is not saved.
  */
 export async function runKafkaConsumer(deps: {
@@ -149,7 +149,7 @@ export async function runKafkaConsumer(deps: {
   const process = createMessageProcessor({ name, handlers: deps.handlers, producer: deps.producer, topic, delaysMs });
   const consumer = new KafkaJS.Kafka({
     kafkaJS: { brokers: brokers.split(","), logLevel: KafkaJS.logLevel.ERROR, logger: kafkaLogger(logger) },
-  }).consumer({ kafkaJS: { groupId: name, fromBeginning: true } });
+  }).consumer({ kafkaJS: { groupId: `${topic}.${name}`, fromBeginning: true } });
   const timers = new Set<NodeJS.Timeout>();
 
   await consumer.connect();

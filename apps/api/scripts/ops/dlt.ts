@@ -17,11 +17,11 @@ const [command, consumer] = z
   .tuple([z.enum(["list", "replay"]), z.enum([MONTHLY_TOTALS_CONSUMER, CATEGORY_SUGGESTIONS_CONSUMER, RECURRING_DETECTION_CONSUMER])])
   .parse(positionals);
 
-const { KAFKA_BROKERS } = loadConfig({ DATABASE_URL: "unused", ...process.env });
+const { KAFKA_BROKERS, KAFKA_TOPIC } = loadConfig({ DATABASE_URL: "unused", ...process.env });
 if (!KAFKA_BROKERS) throw new Error("KAFKA_BROKERS is not set");
 
 if (command === "list") {
-  const letters = await readDeadLetters(KAFKA_BROKERS, consumer);
+  const letters = await readDeadLetters(KAFKA_BROKERS, consumer, KAFKA_TOPIC);
   if (letters.length === 0) console.log("no dead letters");
   else {
     console.table(
@@ -37,7 +37,7 @@ if (command === "list") {
 } else {
   const producer = await createRelayProducer(KAFKA_BROKERS);
   try {
-    console.log(`replayed ${await replayDeadLetters(KAFKA_BROKERS, consumer, producer)} dead letter(s)`);
+    console.log(`replayed ${await replayDeadLetters(KAFKA_BROKERS, consumer, producer, KAFKA_TOPIC)} dead letter(s)`);
   } finally {
     await producer.disconnect();
   }

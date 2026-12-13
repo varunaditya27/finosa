@@ -14,9 +14,11 @@ const fields = z.object({
     .refine((origins) => origins.every((o) => URL.canParse(o) && new URL(o).origin === o), "each entry must be an origin: scheme, host and optional port, no path or trailing slash"),
   // Kafka servers as comma-separated host:port pairs. Only the relay (npm run relay) needs it.
   KAFKA_BROKERS: z.string().min(1).optional(),
-  // The Python service that finds repeating payments. Left unset, the worker simply does not look for them.
+  // The main Kafka topic. Only the crash drill changes it, so it never touches the development topics or consumer groups.
+  KAFKA_TOPIC: z.string().min(1).default("finosa.events"),
+  // The Python service that finds repeating payments. Left unset, the consumers process simply does not look for them.
   ML_SERVICE_URL: z.url().optional(),
-  // The password the worker sends to the Python service, which must be started with the same value.
+  // The password the consumers process sends to the Python service, which must be started with the same value.
   ML_SHARED_SECRET: z.string().min(32).optional(),
 });
 

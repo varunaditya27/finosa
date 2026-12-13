@@ -38,6 +38,12 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ DATABASE_URL, KAFKA_BROKERS: "" })).toThrow();
   });
 
+  it("uses finosa.events as the Kafka topic unless told otherwise, and rejects an empty name", () => {
+    expect(loadConfig({ DATABASE_URL }).KAFKA_TOPIC).toBe("finosa.events");
+    expect(loadConfig({ DATABASE_URL, KAFKA_TOPIC: "finosa.drill" }).KAFKA_TOPIC).toBe("finosa.drill");
+    expect(() => loadConfig({ DATABASE_URL, KAFKA_TOPIC: "" })).toThrow();
+  });
+
   it("trusts no proxy unless told how many, and rejects a bad count", () => {
     expect(loadConfig({ DATABASE_URL }).TRUSTED_PROXY_HOPS).toBe(0);
     expect(loadConfig({ DATABASE_URL, TRUSTED_PROXY_HOPS: "2" }).TRUSTED_PROXY_HOPS).toBe(2);

@@ -6,7 +6,6 @@ import { createOutboxListener } from "./infrastructure/messaging/outbox.listener
 import { createOutboxRepository } from "./infrastructure/messaging/outbox.repository.ts";
 import { createOutboxWorker } from "./infrastructure/messaging/outbox.worker.ts";
 
-const TOPIC = "finosa.events";
 const SHUTDOWN_DEADLINE_MS = 10_000;
 
 const config = loadConfig(process.env);
@@ -19,7 +18,7 @@ if (!config.KAFKA_BROKERS) {
 const db = createPrismaClient(config.DATABASE_URL);
 const listener = createOutboxListener({ connectionString: config.DATABASE_URL, logger });
 const producer = await createRelayProducer(config.KAFKA_BROKERS);
-const publish = relayHandler(producer, TOPIC);
+const publish = relayHandler(producer, config.KAFKA_TOPIC);
 const outbox = createOutboxRepository(db);
 
 // Run one relay at a time: events of one account stay in order only if one process publishes them (ADR 0006).
@@ -47,7 +46,7 @@ function stop(signal: string): void {
 process.on("SIGTERM", () => stop("SIGTERM"));
 process.on("SIGINT", () => stop("SIGINT"));
 
-logger.info({ topic: TOPIC }, "relay started");
+logger.info({ topic: config.KAFKA_TOPIC }, "relay started");
 listener.start();
 await relay.run(stopping.signal);
 await listener.stop();

@@ -91,6 +91,8 @@ describe.skipIf(!brokers)("consumers on a real Kafka", () => {
     expect(calls).toHaveLength(3);
     // One wait per retry. Without the pause, Kafka would hand the same message back over and over until it fell due.
     expect(lines.filter((l) => String(l.msg).includes("NotDueYet")).length).toBeLessThanOrEqual(4);
+    // The group id carries the topic, so consumers of different topics (such as the crash drill's) can never share a group.
+    expect((await admin.listGroups()).groups.map((g) => g.groupId)).toContain(`${base}.${names[0]}`);
   }, 90_000);
 
   it("dead-letters a permanent failure for that consumer only, and another consumer still handles the event once", async () => {

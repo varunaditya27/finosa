@@ -37,7 +37,7 @@ if (config.ML_SERVICE_URL && config.ML_SHARED_SECRET) {
 }
 
 const running = await Promise.all(
-  consumers.map((c) => runKafkaConsumer({ brokers: config.KAFKA_BROKERS!, name: c.name, handlers: c.handlers, producer, logger })),
+  consumers.map((c) => runKafkaConsumer({ brokers: config.KAFKA_BROKERS!, name: c.name, handlers: c.handlers, producer, logger, topic: config.KAFKA_TOPIC })),
 );
 
 function stop(signal: string): void {
