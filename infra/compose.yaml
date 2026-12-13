@@ -38,8 +38,15 @@ services:
       kafka:
         condition: service_healthy
     restart: "no"
-    entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
-    command: ["--bootstrap-server", "localhost:9092", "--create", "--if-not-exists", "--topic", "finosa.events", "--partitions", "12"]
+    entrypoint: ["/bin/sh", "-c"]
+    # Retry and dead-letter topics carry little traffic, so they get 3 partitions (ADR 0006).
+    command:
+      - |
+        create() { /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic "$$1" --partitions "$$2"; }
+        create finosa.events 12
+        for consumer in monthly-totals category-suggestions recurring-detection; do
+          for suffix in retry-1 retry-2 retry-3 dlt; do create "finosa.events.$$consumer.$$suffix" 3; done
+        done
 
 volumes:
   db-data:
