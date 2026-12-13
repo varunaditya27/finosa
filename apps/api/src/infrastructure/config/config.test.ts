@@ -30,4 +30,11 @@ describe("loadConfig", () => {
     expect(loadConfig({ DATABASE_URL, ML_SERVICE_URL: "http://127.0.0.1:4320" }).ML_SERVICE_URL).toBe("http://127.0.0.1:4320");
     expect(() => loadConfig({ DATABASE_URL, ML_SERVICE_URL: "not a url" })).toThrow();
   });
+
+  it("trusts no proxy unless told how many, and rejects a bad count", () => {
+    expect(loadConfig({ DATABASE_URL }).TRUSTED_PROXY_HOPS).toBe(0);
+    expect(loadConfig({ DATABASE_URL, TRUSTED_PROXY_HOPS: "2" }).TRUSTED_PROXY_HOPS).toBe(2);
+    expect(() => loadConfig({ DATABASE_URL, TRUSTED_PROXY_HOPS: "-1" })).toThrow();
+    expect(() => loadConfig({ DATABASE_URL, TRUSTED_PROXY_HOPS: "many" })).toThrow();
+  });
 });
