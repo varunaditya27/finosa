@@ -14,10 +14,11 @@ if (!url || new URL(url).pathname !== "/finosa_test") {
 }
 
 const db = createPrismaClient(url);
+const SECRET = "test-secret-that-is-at-least-32-characters-long";
 
 type Payment = { date: string; amountMinor: string };
 type Reply = { status: number; body: unknown; delayMs?: number };
-let calls: { path: string; payments: Payment[] }[];
+let calls: { path: string; authorization: string | undefined; payments: Payment[] }[];
 let reply: (payments: Payment[]) => Reply;
 let ml: Awaited<ReturnType<typeof startServer>>;
 
@@ -38,7 +39,11 @@ async function fakeService(req: IncomingMessage, res: ServerResponse) {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk as Buffer);
   const payments = (JSON.parse(Buffer.concat(chunks).toString()) as { payments: Payment[] }).payments;
-  calls.push({ path: req.url ?? "", payments });
+  calls.push({ path: req.url ?? "", authorization: req.headers.authorization, payments });
+  if (req.headers.authorization !== `Bearer ${SECRET}`) {
+    res.writeHead(401, { "content-type": "application/json" }).end("{}");
+    return;
+  }
   const { status, body, delayMs } = reply(payments);
   if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
   res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
@@ -50,7 +55,7 @@ let handlers: ReturnType<typeof recurringDetectionHandlers>;
 beforeAll(async () => {
   await db.$connect();
   ml = await startServer(fakeService);
-  handlers = recurringDetectionHandlers(db, { url: ml.baseUrl, timeoutMs: 300 });
+  handlers = recurringDetectionHandlers(db, { url: ml.baseUrl, secret: SECRET, timeoutMs: 300 });
 });
 afterAll(async () => {
   await ml.close();
@@ -107,6 +112,7 @@ describe("detecting a repeating payment when a transaction is recorded", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls[0]!.path).toBe("/recurring/detect");
+    expect(calls[0]!.authorization).toBe(`Bearer ${SECRET}`);
     expect(calls[0]!.payments.sort((a, b) => a.date.localeCompare(b.date))).toEqual([
       { date: "2026-09-14", amountMinor: "64900" },
       { date: "2026-10-14", amountMinor: "64900" },
@@ -211,7 +217,8 @@ describe("a candidate that already exists", () => {
 
 describe("when the service cannot answer", () => {
   it.each([
-    ["is unreachable", async () => recurringDetectionHandlers(db, { url: "http://127.0.0.1:1", timeoutMs: 300 })],
+    ["is unreachable", async () => recurringDetectionHandlers(db, { url: "http://127.0.0.1:1", secret: SECRET, timeoutMs: 300 })],
+    ["rejects the secret, which an operator can fix", async () => recurringDetectionHandlers(db, { url: ml.baseUrl, secret: "x".repeat(32), timeoutMs: 300 })],
     ["answers 503", async () => { reply = () => ({ status: 503, body: {} }); return handlers; }],
     ["is slower than the timeout", async () => { reply = (p) => ({ ...found(p), delayMs: 1000 }); return handlers; }],
   ])("throws an ordinary error, so the event is retried, when it %s", async (_name, setup) => {

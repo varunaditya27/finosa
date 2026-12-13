@@ -53,7 +53,7 @@ export const paymentsOfPayee = (db: PrismaClient, userId: string, { kind, payeeK
     ORDER BY effective_date DESC, id DESC
     LIMIT ${MAX_PAYMENTS}`;
 
-export function recurringDetectionHandlers(db: PrismaClient, options: { url: string; timeoutMs: number }): Record<string, OutboxHandler> {
+export function recurringDetectionHandlers(db: PrismaClient, options: { url: string; secret: string; timeoutMs: number }): Record<string, OutboxHandler> {
   const alreadyHandled = async (eventId: string) =>
     (await db.processedEvent.findUnique({ where: { consumerName_eventId: { consumerName: RECURRING_DETECTION_CONSUMER, eventId } } })) !== null;
 
@@ -62,11 +62,12 @@ export function recurringDetectionHandlers(db: PrismaClient, options: { url: str
   async function ask(payments: { date: string; amountMinor: string }[]): Promise<Candidate | null> {
     const res = await fetch(new URL("/recurring/detect", options.url), {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", authorization: `Bearer ${options.secret}` },
       body: JSON.stringify({ payments }),
       signal: AbortSignal.timeout(options.timeoutMs),
     });
-    if (res.status >= 500) throw new Error(`ML service answered ${res.status}`);
+    // 401 means the secret is wrong. That is fixed in settings, so the event must wait for the fix, not be given up on.
+    if (res.status >= 500 || res.status === 401) throw new Error(`ML service answered ${res.status}`);
     if (!res.ok) throw new PermanentFailure(`ML service rejected the request (${res.status})`);
     const parsed = replySchema.safeParse(await res.json().catch(() => null));
     if (!parsed.success) throw new PermanentFailure("ML service answered an unexpected shape");

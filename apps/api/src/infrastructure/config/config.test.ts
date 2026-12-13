@@ -27,8 +27,9 @@ describe("loadConfig", () => {
 
   it("leaves the ML service address unset unless given, and rejects one that is not a URL", () => {
     expect(loadConfig({ DATABASE_URL }).ML_SERVICE_URL).toBeUndefined();
-    expect(loadConfig({ DATABASE_URL, ML_SERVICE_URL: "http://127.0.0.1:4320" }).ML_SERVICE_URL).toBe("http://127.0.0.1:4320");
-    expect(() => loadConfig({ DATABASE_URL, ML_SERVICE_URL: "not a url" })).toThrow();
+    const ML_SHARED_SECRET = "s".repeat(32);
+    expect(loadConfig({ DATABASE_URL, ML_SHARED_SECRET, ML_SERVICE_URL: "http://127.0.0.1:4320" }).ML_SERVICE_URL).toBe("http://127.0.0.1:4320");
+    expect(() => loadConfig({ DATABASE_URL, ML_SHARED_SECRET, ML_SERVICE_URL: "not a url" })).toThrow();
   });
 
   it("trusts no proxy unless told how many, and rejects a bad count", () => {
@@ -47,5 +48,14 @@ describe("loadConfig", () => {
     for (const bad of ["*", "a.example.com", "https://a.example.com/", "https://a.example.com/app"]) {
       expect(() => loadConfig({ DATABASE_URL, ALLOWED_ORIGINS: bad })).toThrow();
     }
+  });
+
+  it("needs a long shared secret whenever the ML service address is set", () => {
+    const secret = "s".repeat(32);
+    const url = "http://127.0.0.1:4320";
+    expect(loadConfig({ DATABASE_URL, ML_SERVICE_URL: url, ML_SHARED_SECRET: secret }).ML_SHARED_SECRET).toBe(secret);
+    expect(() => loadConfig({ DATABASE_URL, ML_SERVICE_URL: url })).toThrow(/ML_SHARED_SECRET/);
+    expect(() => loadConfig({ DATABASE_URL, ML_SERVICE_URL: url, ML_SHARED_SECRET: "short" })).toThrow();
+    expect(loadConfig({ DATABASE_URL }).ML_SHARED_SECRET).toBeUndefined();
   });
 });
