@@ -113,6 +113,17 @@ model Session {
   @@map("sessions")
 }
 
+model LoginAttempt {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  emailHash Bytes    @map("email_hash")
+  address   String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@index([emailHash, createdAt])
+  @@index([address, createdAt])
+  @@map("login_attempts")
+}
+
 model Account {
   id                  String      @id @default(dbgenerated("uuidv7()")) @db.Uuid
   userId              String      @map("user_id") @db.Uuid
