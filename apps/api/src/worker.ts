@@ -17,8 +17,9 @@ const logger = pino({ level: config.LOG_LEVEL });
 const db = createPrismaClient(config.DATABASE_URL);
 // The listener only wakes the loop sooner. The 1 second poll stays, because it also picks up retries that become due.
 const listener = createOutboxListener({ connectionString: config.DATABASE_URL, logger });
-const mlHandlers = config.ML_SERVICE_URL
-  ? [recurringDetectionHandlers(db, { url: config.ML_SERVICE_URL, timeoutMs: ML_TIMEOUT_MS })]
+// The config refuses to load with a service address and no secret, so testing both here only satisfies the types.
+const mlHandlers = config.ML_SERVICE_URL && config.ML_SHARED_SECRET
+  ? [recurringDetectionHandlers(db, { url: config.ML_SERVICE_URL, secret: config.ML_SHARED_SECRET, timeoutMs: ML_TIMEOUT_MS })]
   : [];
 if (mlHandlers.length === 0) logger.warn("ML_SERVICE_URL is not set, so repeating payments are not looked for");
 const worker = createOutboxWorker({

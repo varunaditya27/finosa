@@ -3,6 +3,7 @@ import { createApp } from "../../app.ts";
 import { createPrismaClient } from "../../infrastructure/database/client.ts";
 import { DEV_USER_ID, seedDatabase } from "../../infrastructure/database/seed.ts";
 import { startServer } from "../../testing/start-server.ts";
+import { apiFetch, signInDevUser } from "../../testing/api-fetch.ts";
 import { createTestLogger } from "../../testing/test-logger.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -28,6 +29,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await db.$executeRaw`TRUNCATE users, outbox_events CASCADE`;
   await seedDatabase(db);
+  await signInDevUser(db);
   accountId = (
     await db.account.create({
       data: { userId: DEV_USER_ID, name: "Main", type: "bank", openingBalanceMinor: 0n, openingBalanceDate: new Date("2026-01-01") },
@@ -41,7 +43,7 @@ beforeEach(async () => {
 
 const base = () => `${server.baseUrl}/api/v1/suggestions`;
 const post = (id: string, action: string, body?: unknown) =>
-  fetch(`${base()}/${id}/${action}`, {
+  apiFetch(`${base()}/${id}/${action}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -57,7 +59,7 @@ type Item = {
   modelVersion: string;
   transaction: { kind: string; amountMinor: string; effectiveDate: string; description: string | null; merchant: string | null };
 };
-const list = async () => ((await (await fetch(base())).json()) as { items: Item[] }).items;
+const list = async () => ((await (await apiFetch(base())).json()) as { items: Item[] }).items;
 
 async function suggest(over: { categoryId?: string; userId?: string; accountId?: string; txStatus?: "posted" | "voided"; txCategoryId?: string; date?: string } = {}) {
   const tx = await db.transaction.create({
@@ -94,7 +96,7 @@ const reload = async (s: { tx: { id: string }; suggestion: { id: string } }) => 
 describe("GET /suggestions", () => {
   it("lists pending suggestions with the transaction they are about, kept apart from the facts", async () => {
     const s = await suggest();
-    const res = await fetch(base());
+    const res = await apiFetch(base());
     expect(res.status).toBe(200);
     expect(((await res.json()) as { items: unknown[] }).items).toEqual([
       {

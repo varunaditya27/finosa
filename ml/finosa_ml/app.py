@@ -1,7 +1,10 @@
+import hmac
+import os
+from contextlib import asynccontextmanager
 from datetime import date
 from typing import Annotated
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
@@ -43,10 +46,37 @@ class DetectResponse(Body):
     candidate: CandidateOut | None
 
 
-app = FastAPI(title="FinOSA ML service")
+SECRET_VARIABLE = "ML_SHARED_SECRET"
+MIN_SECRET_LENGTH = 32
 
 
-@app.post("/recurring/detect")
+def shared_secret() -> str:
+    secret = os.environ.get(SECRET_VARIABLE, "")
+    if len(secret) < MIN_SECRET_LENGTH:
+        raise RuntimeError(f"{SECRET_VARIABLE} must be set to at least {MIN_SECRET_LENGTH} characters")
+    return secret
+
+
+def require_secret(authorization: Annotated[str | None, Header()] = None) -> None:
+    # The scheme name is not case sensitive (RFC 9110), so "bearer" and "BEARER" are accepted too.
+    scheme, _, sent = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer":
+        sent = ""
+    # compare_digest takes the same time wherever the first difference is, so timing does not reveal the secret.
+    if not hmac.compare_digest(sent.encode(), shared_secret().encode()):
+        raise HTTPException(status_code=401, detail="Unauthorized", headers={"WWW-Authenticate": "Bearer"})
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    shared_secret()
+    yield
+
+
+app = FastAPI(title="FinOSA ML service", lifespan=lifespan)
+
+
+@app.post("/recurring/detect", dependencies=[Depends(require_secret)])
 def detect_recurring(request: DetectRequest) -> DetectResponse:
     candidate = detect([Payment(p.date, int(p.amount_minor)) for p in request.payments])
     if candidate is None:

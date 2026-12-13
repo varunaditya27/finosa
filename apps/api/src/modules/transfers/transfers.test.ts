@@ -3,6 +3,7 @@ import { createApp } from "../../app.ts";
 import { createPrismaClient } from "../../infrastructure/database/client.ts";
 import { DEV_USER_ID, seedDatabase } from "../../infrastructure/database/seed.ts";
 import { startServer } from "../../testing/start-server.ts";
+import { apiFetch, signInDevUser } from "../../testing/api-fetch.ts";
 import { createTestLogger } from "../../testing/test-logger.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -22,6 +23,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await db.$executeRaw`TRUNCATE users CASCADE`;
   await seedDatabase(db);
+  await signInDevUser(db);
   savings = (await newAccount(DEV_USER_ID, "Savings")).id;
   wallet = (await newAccount(DEV_USER_ID, "Wallet")).id;
 });
@@ -53,7 +55,7 @@ const base = () => `${server.baseUrl}/api/v1`;
 const validBody = () => ({ fromAccountId: savings, toAccountId: wallet, amountMinor: "50000", effectiveDate: "2026-03-15" });
 
 function transfer(body: unknown, key: string | null = `key-${Math.random()}`) {
-  return fetch(`${base()}/transfers`, {
+  return apiFetch(`${base()}/transfers`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(key === null ? {} : { "idempotency-key": key }) },
     body: JSON.stringify(body),
@@ -67,8 +69,8 @@ async function transferOk(body: Record<string, unknown> = {}, key?: string) {
 }
 
 const balanceOf = async (id: string) =>
-  BigInt(((await (await fetch(`${base()}/accounts/${id}/balance`)).json()) as { balanceMinor: string }).balanceMinor);
-const list = async (query = "") => (await (await fetch(`${base()}/transactions${query}`)).json()) as Page;
+  BigInt(((await (await apiFetch(`${base()}/accounts/${id}/balance`)).json()) as { balanceMinor: string }).balanceMinor);
+const list = async (query = "") => (await (await apiFetch(`${base()}/transactions${query}`)).json()) as Page;
 const errorPaths = async (res: Response) => ((await res.json()) as { errors: { path: string }[] }).errors.map((e) => e.path);
 
 describe("POST /transfers: saving", () => {
@@ -214,7 +216,7 @@ describe("transfers around the rest of the app", () => {
 
   it("keeps transfers out of the income and expense of the monthly summary", async () => {
     await setup();
-    const res = await fetch(`${base()}/summaries/monthly?month=2026-03`);
+    const res = await apiFetch(`${base()}/summaries/monthly?month=2026-03`);
     expect(await res.json()).toMatchObject({ incomeMinor: "200000", expenseMinor: "3000" });
   });
 
@@ -255,7 +257,7 @@ describe("transfers around the rest of the app", () => {
   });
 
   it("refuses to record a transfer kind through the transactions route", async () => {
-    const res = await fetch(`${base()}/transactions`, {
+    const res = await apiFetch(`${base()}/transactions`, {
       method: "POST",
       headers: { "content-type": "application/json", "idempotency-key": "k" },
       body: JSON.stringify({ accountId: savings, kind: "transfer_in", amountMinor: "100", effectiveDate: "2026-03-15" }),
@@ -269,14 +271,14 @@ describe("transfers around the rest of the app", () => {
     const leg = await db.transaction.findFirstOrThrow({ where: { kind: "transfer_out" } });
     const food = await db.category.findFirstOrThrow({ where: { userId: DEV_USER_ID, kind: "expense" } });
     const patch = (categoryId: string | null) =>
-      fetch(`${base()}/transactions/${leg.id}`, {
+      apiFetch(`${base()}/transactions/${leg.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ categoryId }),
       });
     expect((await patch(food.id)).status).toBe(409);
     expect((await patch(null)).status).toBe(409);
-    const correction = await fetch(`${base()}/transactions/${leg.id}/corrections`, {
+    const correction = await apiFetch(`${base()}/transactions/${leg.id}/corrections`, {
       method: "POST",
       headers: { "content-type": "application/json", "idempotency-key": "fix" },
       body: JSON.stringify({ amountMinor: "100" }),

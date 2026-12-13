@@ -90,7 +90,7 @@ The path is incremental: in-memory events first, as a learning step (M5), then d
 
 ## 10. Decisions for v0.1
 
-1. **Users:** v0.1 runs locally with made-up data and one built-in test user. Every record still has an owner, so real login can be added later. Real login is a separate step before any real financial data or online hosting.
+1. **Users:** every person signs up with an email and a password, and every record has an owner. v0.1 ran locally with made-up data and one built-in test user. Login is now built; hosting and real financial data still wait for the gaps listed in the roadmap (section 8).
 2. **Getting data in:** manual entry first, then one CSV template that FinOSA defines. No bank-specific parsing.
 3. **Balances:** a calculated balance: the stated opening balance plus recorded movements. It is labeled as calculated, and the app can check it against a bank statement balance.
 4. **AI:** none in v0.1 (roadmap M0 to M6). Category suggestions and repeating-payment detection come first (roadmap M7). They are built as plain rules plus a small Python service for the repeat detector, not as a learned model, and the user reviews every guess. Spending forecasts and a read-only assistant come much later (M10). The design is in [AI and ML Design](07-ai-ml-design.md).

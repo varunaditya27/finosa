@@ -3,6 +3,7 @@ import { createApp } from "../../app.ts";
 import { createPrismaClient } from "../../infrastructure/database/client.ts";
 import { DEFAULT_CATEGORIES, seedDatabase } from "../../infrastructure/database/seed.ts";
 import { startServer } from "../../testing/start-server.ts";
+import { apiFetch, signInDevUser } from "../../testing/api-fetch.ts";
 import { createTestLogger } from "../../testing/test-logger.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -20,6 +21,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await db.$executeRaw`TRUNCATE users CASCADE`;
   await seedDatabase(db);
+  await signInDevUser(db);
 });
 afterAll(async () => {
   await server.close();
@@ -30,7 +32,7 @@ type CategoryJson = { id: string; name: string; kind: "income" | "expense" };
 
 describe("GET /categories", () => {
   it("lists the current user's categories by name", async () => {
-    const res = await fetch(`${server.baseUrl}/api/v1/categories`);
+    const res = await apiFetch(`${server.baseUrl}/api/v1/categories`);
     const body = (await res.json()) as CategoryJson[];
 
     expect(res.status).toBe(200);
@@ -44,7 +46,7 @@ describe("GET /categories", () => {
     const stranger = await db.user.create({ data: {} });
     await db.category.create({ data: { userId: stranger.id, name: "Secret", kind: "expense" } });
 
-    const body = (await (await fetch(`${server.baseUrl}/api/v1/categories`)).json()) as CategoryJson[];
+    const body = (await (await apiFetch(`${server.baseUrl}/api/v1/categories`)).json()) as CategoryJson[];
     expect(body.map((c) => c.name)).not.toContain("Secret");
   });
 });

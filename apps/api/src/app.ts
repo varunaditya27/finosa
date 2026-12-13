@@ -1,6 +1,7 @@
 import type { RequestListener } from "node:http";
 import type { Logger } from "pino";
 import type { PrismaClient } from "./infrastructure/database/generated/client.ts";
+import { withCors } from "./infrastructure/http/cors.ts";
 import { withRequestHandling } from "./infrastructure/http/pipeline.ts";
 import { createRouter, type Route } from "./infrastructure/http/router.ts";
 import { createAccountRepository } from "./modules/accounts/accounts.repository.ts";
@@ -26,12 +27,27 @@ import { createSuggestionService } from "./modules/suggestions/suggestions.servi
 import { createRecurringRepository } from "./modules/recurring/recurring.repository.ts";
 import { createRecurringRoutes } from "./modules/recurring/recurring.routes.ts";
 import { createRecurringService } from "./modules/recurring/recurring.service.ts";
+import { createAuthRoutes } from "./modules/auth/auth.routes.ts";
+import { createAuthService } from "./modules/auth/auth.service.ts";
+import { requireSession } from "./modules/auth/require-session.ts";
+import { createLoginLimiter } from "./modules/auth/login-limiter.ts";
+import { createSessionService } from "./modules/auth/sessions.ts";
 import { healthRoutes } from "./modules/health/health.routes.ts";
 
 const API_PREFIX = "/api/v1";
 const underApiPrefix = (routes: Route[]): Route[] => routes.map((r) => ({ ...r, path: API_PREFIX + r.path }));
 
-export function createApp({ logger, db }: { logger: Logger; db: PrismaClient }): RequestListener {
+export function createApp({
+  logger,
+  db,
+  trustedProxyHops = 0,
+  allowedOrigins = [],
+}: {
+  logger: Logger;
+  db: PrismaClient;
+  trustedProxyHops?: number;
+  allowedOrigins?: string[];
+}): RequestListener {
   const accountService = createAccountService(createAccountRepository(db));
   const transactionService = createTransactionService({
     transactions: createTransactionRepository(db),
@@ -40,9 +56,11 @@ export function createApp({ logger, db }: { logger: Logger; db: PrismaClient }):
   const summaryService = createSummaryService({ summaries: createSummaryRepository(db), accounts: accountService });
   const importService = createImportService({ imports: createImportRepository(db), accounts: accountService });
   const transferService = createTransferService({ transfers: createTransferRepository(db), accounts: accountService });
-  const routes = [
+  const sessionService = createSessionService(db);
+  const routes = requireSession([
     ...healthRoutes,
     ...underApiPrefix([
+      ...createAuthRoutes(createAuthService(db, sessionService), sessionService, createLoginLimiter(db), trustedProxyHops),
       ...createAccountRoutes(accountService),
       ...createTransactionRoutes(transactionService),
       ...createSummaryRoutes(summaryService),
@@ -52,6 +70,6 @@ export function createApp({ logger, db }: { logger: Logger; db: PrismaClient }):
       ...createSuggestionRoutes(createSuggestionService(createSuggestionRepository(db))),
       ...createRecurringRoutes(createRecurringService(createRecurringRepository(db))),
     ]),
-  ];
-  return withRequestHandling(createRouter(routes), logger);
+  ], sessionService);
+  return withCors(withRequestHandling(createRouter(routes), logger), allowedOrigins);
 }

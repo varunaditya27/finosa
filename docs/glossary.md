@@ -70,6 +70,17 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 | **Type stripping** | Node removing TypeScript type labels at run time so a `.ts` file runs directly. It does not check types. |
 | **Typeface** | A named design of letters and digits, such as Petrona or Familjen Grotesk. In everyday speech, "font". |
 | **Tabular numerals** | Digits that all take the same width, so figures in a column line up (1,111.11 sits exactly above 8,888.88). Without them, a narrow "1" shifts the digits beside it. |
+| **Hash (password hash)** | A one-way scramble of a password. The same input always gives the same result, but the password cannot be worked out from it. FinOSA stores only the hash. |
+| **Salt** | A random value mixed into each password before hashing, so two people with the same password get different hashes. |
+| **Argon2id** | A deliberately slow, memory-hungry way to hash passwords, so guessing many passwords from a stolen copy takes a long time. OWASP's first choice. |
+| **Session** | A record on the server that says "this person is signed in". The phone proves it with a session token. |
+| **Session token** | A long random secret the phone holds after signing in and sends with each request. The server stores only a hash of it, so a copied database cannot be used to sign in. |
+| **Idle and absolute timeout** | Two limits on a session: how long it may sit unused, and how long it may last in total however active. |
+| **Rate limit** | A cap on how many tries are allowed in a time window, to slow password guessing. |
+| **CORS** | The browser rule that decides which web pages may read an API's answers. Only browsers enforce it; a phone app is not affected. |
+| **Preflight** | A question a browser asks first (an `OPTIONS` request) before a cross-site request: "may this page do this?". |
+| **Shared secret** | A password two programs both know, so one can prove to the other who it is. |
+| **Proxy hops** | How many proxies or load balancers sit between the internet and the API. They decide which entry of the `X-Forwarded-For` header is the real caller. |
 
 ## Sources
 
@@ -77,3 +88,5 @@ Plain-language definitions of terms used across these docs. Money terms are defi
 - Idempotency keys: [Stripe API docs](https://docs.stripe.com/api/idempotent_requests)
 - ADRs: [adr.github.io](https://adr.github.io)
 - Row locks and what a waiting update sees: [PostgreSQL explicit locking](https://www.postgresql.org/docs/current/explicit-locking.html) and [transaction isolation](https://www.postgresql.org/docs/current/transaction-iso.html)
+- Passwords and sessions: [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)
+- CORS and the forwarded-address header: [MDN CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS) and [X-Forwarded-For](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For)

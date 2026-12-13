@@ -88,14 +88,15 @@ Avoid turning an in-process method call into a broker message, or delaying a req
 
 Design security before collecting real data.
 
-- Scope every account and transaction query to the authenticated user.
-- v0.1 runs locally with one built-in test user behind a non-public API. That is not a substitute for authentication on an internet-facing service, so real login is a separate milestone before any real data or hosting.
+- Scope every account and transaction query to the authenticated user. Every route needs a signed-in user unless it is marked public (health, sign up, sign in); a route nobody marks is protected.
+- Login is email and password, with a random session token that the server stores only as a hash (ADR 0007). The phone keeps it in secure device storage.
 - Check authorization in application and persistence code, not only by hiding mobile screens.
-- Rate-limit exposed endpoints, require TLS, and store session tokens in secure device storage.
+- Sign-in and sign-up tries are rate limited per email and per address. TLS is still to be required at hosting time, and the worker's calls to the Python service carry a shared secret but are not encrypted.
+- Browsers may call the API only from origins listed in `ALLOWED_ORIGINS`. The phone app sends no origin and is not affected.
 - Never log full bank descriptions, credentials, statement files or secrets.
 - Restrict database credentials and network exposure.
 
-Choose between tokens and server sessions in the login milestone, before any public deployment.
+Settings that must be right when the API sits behind a proxy or load balancer: `TRUSTED_PROXY_HOPS` (how many proxies to skip when reading the caller's address), `ALLOWED_ORIGINS`, and `ML_SHARED_SECRET`. The known gaps are in the roadmap, section 8.
 
 ## 8. Operations
 

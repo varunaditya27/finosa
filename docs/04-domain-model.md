@@ -43,7 +43,7 @@ Financial bugs usually begin with ambiguous concepts. Is a transfer an expense? 
 ## 4. Concepts and relationships
 
 <p align="center">
-  <img src="diagrams/data-model.svg" alt="Entity-relationship diagram: users own accounts, categories, import batches, transfers and repeat candidates; a transaction belongs to an account, may link to a category, an import batch or a transfer, and may have one category suggestion. Suggestions and repeat candidates are drawn dashed because they are guesses, not ledger facts." width="100%">
+  <img src="diagrams/data-model.svg" alt="Entity-relationship diagram: users own accounts, categories, import batches, transfers and repeat candidates, and sign in through sessions; a separate table counts recent failed sign-ins; a transaction belongs to an account, may link to a category, an import batch or a transfer, and may have one category suggestion. Suggestions and repeat candidates are drawn dashed because they are guesses, not ledger facts." width="100%">
 </p>
 
 This is a conceptual diagram. A transfer is modeled as exactly two linked transaction legs, enforced by application logic and database constraints, not by the diagram's cardinality.
@@ -54,7 +54,14 @@ The schema in `apps/api/prisma/schema.prisma` is the exact version of what follo
 
 **`users`**
 - `id` (UUID), `created_at`, `updated_at`
-- Authentication identity references, chosen after the auth decision
+- `email` (unique, stored lowercase) and `password_hash` (an Argon2id string that carries its own salt and settings). Both are set or both are empty; the seeded development user has neither, so nobody can sign in as it.
+
+**`sessions`**
+- `id` (UUID), `user_id` (deleted with the user), `token_hash` (SHA-256 of the token; the token itself is never stored), `created_at`, `last_used_at`, `expires_at`
+- A session ends 30 days after it was last used or 90 days after it began, whichever comes first, and when the person signs out.
+
+**`login_attempts`**
+- `id` (UUID), `email_hash` (SHA-256 of the email), `address`, `created_at`. No link to `users`, because failed tries often name emails that do not exist. Used only to count recent failures.
 
 **`accounts`**
 - `id`, `user_id`
@@ -166,7 +173,7 @@ Design targets:
 - Category and import-batch indexes based on real query plans.
 - Suitable transaction isolation for transfer legs and import commits.
 
-Authentication columns are added in the login milestone.
+The login tables carry a lowercase-email rule and a both-or-neither rule for the email and password hash as database `CHECK`s, so no code path can break them. Expired sessions and old login attempts are not yet deleted (roadmap, section 8).
 
 ## 10. Test fixtures
 

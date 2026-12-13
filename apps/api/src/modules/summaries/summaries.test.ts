@@ -3,6 +3,7 @@ import { createApp } from "../../app.ts";
 import { createPrismaClient } from "../../infrastructure/database/client.ts";
 import { DEV_USER_ID, seedDatabase } from "../../infrastructure/database/seed.ts";
 import { startServer } from "../../testing/start-server.ts";
+import { apiFetch, signInDevUser } from "../../testing/api-fetch.ts";
 import { createTestLogger } from "../../testing/test-logger.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -20,6 +21,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await db.$executeRaw`TRUNCATE users CASCADE`;
   await seedDatabase(db);
+  await signInDevUser(db);
 });
 afterAll(async () => {
   await server.close();
@@ -63,7 +65,7 @@ function addTransaction(
   });
 }
 
-const get = (query: string) => fetch(`${server.baseUrl}/api/v1/summaries/monthly${query}`);
+const get = (query: string) => apiFetch(`${server.baseUrl}/api/v1/summaries/monthly${query}`);
 const summary = async (query: string) => (await (await get(query)).json()) as Summary;
 
 describe("GET /summaries/monthly", () => {

@@ -4,6 +4,7 @@ import { createPrismaClient } from "../../infrastructure/database/client.ts";
 import type { Prisma } from "../../infrastructure/database/generated/client.ts";
 import { DEV_USER_ID, seedDatabase } from "../../infrastructure/database/seed.ts";
 import { startServer } from "../../testing/start-server.ts";
+import { apiFetch, signInDevUser } from "../../testing/api-fetch.ts";
 import { createTestLogger } from "../../testing/test-logger.ts";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -25,14 +26,15 @@ afterAll(async () => {
 beforeEach(async () => {
   await db.$executeRaw`TRUNCATE users, outbox_events CASCADE`;
   await seedDatabase(db);
+  await signInDevUser(db);
 });
 
 const base = () => `${server.baseUrl}/api/v1/recurring`;
-const post = (id: string, action: string) => fetch(`${base()}/${id}/${action}`, { method: "POST" });
+const post = (id: string, action: string) => apiFetch(`${base()}/${id}/${action}`, { method: "POST" });
 
 type Item = { id: string; label: string; status: string; nextExpectedDate: string };
 const list = async (query = "") => {
-  const res = await fetch(`${base()}${query}`);
+  const res = await apiFetch(`${base()}${query}`);
   return { status: res.status, items: ((await res.json()) as { items: Item[] }).items };
 };
 
@@ -59,7 +61,7 @@ const add = (over: Partial<Prisma.RecurringCandidateUncheckedCreateInput> = {}) 
 describe("GET /recurring", () => {
   it("lists pending candidates with the figures as text, kept apart from the ledger", async () => {
     const c = await add();
-    const res = await fetch(base());
+    const res = await apiFetch(base());
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       items: [

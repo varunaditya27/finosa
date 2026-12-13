@@ -80,10 +80,13 @@ enum TransactionOrigin {
 }
 
 model User {
-  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
+  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  email        String?  @unique
+  passwordHash String?  @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz()
 
+  sessions      Session[]
   accounts      Account[]
   categories    Category[]
   transactions  Transaction[]
@@ -94,6 +97,31 @@ model User {
   recurring     RecurringCandidate[]
 
   @@map("users")
+}
+
+model Session {
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  tokenHash  Bytes    @unique @map("token_hash")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  lastUsedAt DateTime @default(now()) @map("last_used_at") @db.Timestamptz()
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz()
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model LoginAttempt {
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  emailHash Bytes    @map("email_hash")
+  address   String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@index([emailHash, createdAt])
+  @@index([address, createdAt])
+  @@map("login_attempts")
 }
 
 model Account {

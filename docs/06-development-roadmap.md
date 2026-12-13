@@ -14,7 +14,7 @@ React Native input, Node.js API, validated command, PostgreSQL transaction, corr
 
 Then add event-based reactions, first in process for learning, then durable. Introduce an external broker and Kubernetes only after the simpler design's limits are visible.
 
-**Releases:** v0.1 is milestones M0 to M6. M7 and later are later releases. Real login is a separate milestone, not yet numbered, that must finish before any real financial data or online hosting.
+**Releases:** v0.1 is milestones M0 to M6. M7 and later are later releases. Login is a separate milestone, not numbered, built on branch `authentication`; the gaps in section 8 still stand between it and any real financial data or online hosting.
 
 ## 2. Milestones
 
@@ -112,6 +112,20 @@ Then add event-based reactions, first in process for learning, then durable. Int
 
 **Exit:** suggestions are visibly distinct from facts; false positives can be corrected safely.
 
+### Login (built on branch `authentication`)
+
+**Deliverables**
+- Sign up, sign in, sign out and a profile route, with Argon2id password hashes and server sessions that store only a hash of the token (ADR 0007).
+- Every route needs a signed-in user unless marked public; a second real user cannot reach the first one's data in any module.
+- Rate limits on failed sign-ins, CORS for listed origins, a shared secret between the worker and the Python service, and a refusal to create the development user in production.
+- Sign-in and sign-up on the phone, with the token in secure device storage and the app's cache emptied on sign-out.
+
+**Built:** the tables `sessions` and `login_attempts`; `modules/auth`; the `public` flag on routes and `requireSession`; the settings `TRUSTED_PROXY_HOPS`, `ALLOWED_ORIGINS` and `ML_SHARED_SECRET`; the phone's `auth` folder and sign-in screen. Checked by 725 API tests, 45 Python tests and 111 phone tests, plus a browser run of the web build against the real API. A review of the whole branch found a race in the rate limit (parallel requests all passed the count before any was recorded) and uncounted sign-ups; both are fixed.
+
+**Learn:** storing passwords and tokens safely, why a protected-by-default design fails safe, how a proxy changes what the server can trust, and mutation checking: deleting each user condition in turn showed which queries no test protected.
+
+**Exit:** met for the code. Hosting and real data wait for the gaps in section 8.
+
 ### M8. Messaging comparison
 
 **Deliverables**
@@ -191,27 +205,37 @@ Answer from first principles before moving on:
 
 ## 7. Next actions
 
-1. M7, first intelligence. M6 is merged (PR 7). Category suggestions, repeating-payment detection and their two app screens are built on branch `intelligence` and still need review and a pull request. A learned model remains.
-2. The login milestone, before any real data or hosting.
+1. Login is built on branch `authentication` and needs review and a pull request. M7 is merged (PR 8); a learned model remains.
+2. Before any real data or hosting: the security gaps in section 8 (a phone run, TLS, cleanup of old sessions and login attempts, the app lock and sign-out of every device), then backups and CI.
 
 ## 8. Known gaps
 
-Recorded so that a later session can pick them up. Last updated 2026-12-10, after the M7 work on branch `intelligence`. A gap is something we know is missing or weak; nothing here blocks the next milestone unless it says so. "Not checked" means I did not verify the claim, only recorded it.
+Recorded so that a later session can pick them up. Last updated 2026-12-13, after the login work on branch `authentication`. A gap is something we know is missing or weak; nothing here blocks the next milestone unless it says so. "Not checked" means I did not verify the claim, only recorded it.
 
 ### Security and access
 
 | Gap | Why it matters | To close it |
 |---|---|---|
-| No real login. The API treats every request as one fixed development user. | Nothing separates users, and every ownership check is only tested against made-up second users. **Blocks any real data or hosting.** | The login milestone: authentication, a user per request, and a review of every query for the user condition. |
-| The worker talks to the Python service with no authentication and no encryption. | Fine on one machine. Across hosts, anyone who can reach the service can send it payments or read what it returns. | Keep it on a private network, or add a shared secret and TLS. |
+| **Built (login milestone):** a user per request, Argon2id password hashes, server sessions, rate limits on failed sign-ins, and a test with a real second user in every module. Every query was read for the user condition and none was missing. The suggestion "claim" update keeps a user condition that no test can tell apart from its absence, because the row was already matched by user a few lines earlier. | The old gap (one fixed user) is closed. The worker's event handlers were read but not tested with a second user, and no mutation run touched them. | Add a second-user test for each handler. |
+| The worker sends a shared secret to the Python service, but the traffic is not encrypted, and the two programs have never run together with the secret end to end (the worker side is tested against a fake, the Python side by hand). | Fine on one machine or a private network. Across hosts, anyone who can read the traffic can read the secret and the payments. | TLS between them, or keep them on a private network; run both together once. |
 | Transaction dates and amounts are sent to the Python service. | Doc 07 section 1 limits what may leave the system. Today the service runs on the same machine; a hosted or third-party service would be a data-sharing decision. | Decide where the service may run before hosting; keep payee text out of the request (it already is). |
-| No rate limiting on any route. | One client can flood the API, including the review routes. | Limits at the edge or in the HTTP layer. |
+| Rate limits cover only sign-in and sign-up tries: 5 per email in 2 minutes and 20 per address in 5 minutes. Both numbers are placeholders. | Other routes are unlimited. An attacker who knows an email can keep that person locked out by repeating bad tries (a deliberate choice: a correct password is blocked too, so a guesser learns nothing). A new account leaves one row behind, so that email has one try fewer for 2 minutes. The setting `TRUSTED_PROXY_HOPS` must match the real number of proxies: too low and everyone shares one limit, too high and the caller can fake an address; when the header has fewer entries than the setting, the proxy's own address is used and nothing warns. Not tried behind a real proxy. | Limits at the edge or in the HTTP layer; tune the numbers; set `TRUSTED_PROXY_HOPS` at hosting time, test it, and log the short-header case. |
+| A login lasts at most 30 days unused and 90 days in total, so a person is asked to sign in again at least every 90 days. Many apps instead keep you signed in until you sign out. | A deliberate, safer default. The longer a copied token lives, the longer a thief can use it, and the industry standard for a long login is short-lived tokens that are swapped for new ones on every use, so a copy gets noticed (RFC 9700 section 2.2.2). Payment apps such as Google Pay, PhonePe and Paytm feel permanently signed in, but their safety comes from other layers: a binding to one phone and SIM, a PIN checked by the bank for every payment, and an optional fingerprint or face lock when opening the app. Their session lengths are not published, so this is not a comparison of lengths. | Move to a rolling login (ends on sign-out or after about 180 days unused, no total limit) only after the app lock and the sign-out of every device below exist. At hosting time, consider short-lived tokens with rotating replacements. |
+| No app lock: anyone holding an unlocked phone can open the app. | A forever-login without it would be weaker than the payment apps. | Ask for the phone's fingerprint, face or PIN when the app opens (`expo-local-authentication`). |
+| No way to end a session on another device: sign-out ends only the session on the phone in hand. | A lost phone stays signed in until its session expires. | A "sign out everywhere" action, a list of signed-in devices, and ending every session when a password changes (there is no password change yet). |
+| Expired sessions and old rows in `login_attempts` are never deleted. | Unused space only: an expired session cannot be used. It grows without limit. | A scheduled cleanup, chosen with the hosting platform: a timer in the worker, a database job extension, or the platform's scheduler. A delete on every sign-in was rejected as only a stopgap. |
+| No email verification, forgot-password or change-password. Sign-up answers "already registered", which tells a stranger which emails have accounts. | A forgotten password locks a person out for good, and the email list can be probed (slowed by the rate limit, not stopped). | An email-sending service, then verification and reset; the reset ends every session. |
+| Passwords are checked for length only (12 to 128 characters). Common or leaked passwords are not rejected. | A weak but long password is accepted. | Reject passwords found in a leaked-password list. |
+| The Argon2id settings are the OWASP minimum (19 MiB, 2 passes), measured at about 80 ms on this laptop. | Hosting hardware may allow stronger settings, or may make 80 ms slower under load. | Measure on the host and raise the settings; old hashes still work because each carries its settings. |
+| `db:seed` refuses to run only when `NODE_ENV` is `production`. | A hosted copy that forgets to set it could create the development user (which still has no password, so nobody could sign in as it). | Set `NODE_ENV=production` on every hosted environment; consider not shipping the seed at all. |
+| Data created before login belongs to the stand-in user, which has no login (found in review). Signing up makes an empty account, so earlier local accounts and transactions cannot be opened through the API. | Only matters for a developer's local database. Nothing was moved or tried. | Re-enter or re-import the data, or move the rows with an SQL update of `user_id`, which the lowercase and both-or-neither rules do not stop. |
+| The phone's token storage was checked with a mock and in the web build (memory only), never on a phone or in Expo Go. On web a reload signs out. | The real keychain path is unverified. | Include sign-in in the phone run. |
 
 ### Operations and delivery
 
 | Gap | Why it matters | To close it |
 |---|---|---|
-| No CI. The Python service also has no tests in CI and no linter. | Nothing runs the 590 API tests or the 32 Python tests on a pull request; merges rely on a person remembering. | A GitHub Actions workflow for typecheck, API tests (with a Postgres service) and `uv run pytest`; pick a Python linter such as ruff. |
+| No CI. The Python service also has no tests in CI and no linter. | Nothing runs the 725 API tests, the 111 phone tests or the 45 Python tests on a pull request; merges rely on a person remembering. | A GitHub Actions workflow for typecheck, API tests (with a Postgres service) and `uv run pytest`; pick a Python linter such as ruff. |
 | No backup and restore plan for the database. | Needed before real data. | Scheduled dumps, a tested restore, a retention rule. |
 | The Python service has no container, health route, metrics or start script. | It is started by hand, and nothing says whether it is up. | M9: a container, a health route, the compose or cluster entry. |
 | No alerting. The backlog, quarantined events and ML failures are only logged. | A stuck event or a down service is noticed only by reading logs. | Alerts on backlog age, the quarantine count and repeated retries. |
@@ -262,5 +286,5 @@ Recorded so that a later session can pick them up. Last updated 2026-12-10, afte
 | A repeating payment's label is the raw text of its latest payment, for example `NETFLIX COM 1188 PUNE` with a store number and a city. | The name shown to the user is untidy and can change from month to month. | Show a cleaned name, or the most common text. |
 | A repeating payment's "next about" date can already be in the past (a confirmed payment due on 3 Dec still said so on 10 Dec). | The screen shows a due date that has passed with no sign that a payment is overdue. | Decide what an overdue payment should say. |
 | A confirmed repeating payment cannot be taken back, and a dismissed one is never shown again. The Overview cards count at most 100, because the lists stop there. | A wrong tap cannot be undone from the app. | Add an undo, and a paged list. |
-| The API sends no cross-origin headers, so the web preview cannot call it from a browser (the screens check used a throwaway proxy). | Only matters if the web build is ever used for real. | Decide whether to support the web build. |
-| Older small items from earlier sessions, **not rechecked now**: Add-transaction as the first route cannot close after saving; Overview requests the summary when there are no accounts; no CORS for web preview; unknown whether React Native's `fetch` honours `AbortSignal`; the 14-digit cap in `shared/money.ts` is unconfirmed; the module-boundary checker is not built; account rename, archive and delete are deferred. | Each is small but unverified. | Check each, then fix or remove it from this list. |
+| The web build is a checking tool only. The API now answers browsers from origins listed in `ALLOWED_ORIGINS` (empty by default), and the token stays in memory on web. | Only matters if the web build is ever used for real: it would need a decision on storing the token. | Decide whether to support the web build. |
+| Older small items from earlier sessions, **not rechecked now**: Add-transaction as the first route cannot close after saving; Overview requests the summary when there are no accounts; unknown whether React Native's `fetch` honours `AbortSignal`; the 14-digit cap in `shared/money.ts` is unconfirmed; the module-boundary checker is not built; account rename, archive and delete are deferred. | Each is small but unverified. | Check each, then fix or remove it from this list. |

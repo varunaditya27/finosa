@@ -14,7 +14,7 @@ A dependable way to enter or import personal transactions and understand spendin
 
 **Primary user:** one person managing personal finances in India, starting with synthetic data and manual or CSV input. They may hold bank accounts, wallets and cash, and want clear categories and totals they can trust.
 
-**Assumptions:** the phone is the main interface; a backend service is acceptable; no automatic bank-data access. v0.1 runs locally with one built-in test user and made-up data.
+**Assumptions:** the phone is the main interface; a backend service is acceptable; no automatic bank-data access. v0.1 ran locally with one built-in test user and made-up data. Login has since been added (see the roadmap).
 
 ## 3. Scope by release
 
@@ -122,7 +122,7 @@ FR-11 and FR-12 are part of v0.1 (milestones M5 and M6) and are architecture-lea
 - Minimize personal data. Redact descriptions, account identifiers and statement contents from logs.
 - Encrypt traffic in hosted deployments. Deleting an account removes all of its data. A longer retention policy is written before onboarding real users.
 - The owner's own bank statement is the one exception to "no real data": private git-ignored folder, own machine, local database, no hosting, no outside AI service (see [AI and ML Design](07-ai-ml-design.md)).
-- v0.1 uses one built-in test user and runs locally only. Real login (tokens or server sessions, chosen then) is a separate milestone before any real data or hosting.
+- v0.1 used one built-in test user and ran locally only. Login uses server sessions (ADR 0007). Real data and hosting wait for the gaps in the roadmap, section 8.
 
 **Performance and accessibility**
 - Transaction lists are always paginated.
