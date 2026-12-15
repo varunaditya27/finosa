@@ -7,6 +7,7 @@ const TABS: { name: string; title: string; icon: IconName }[] = [
   { name: "index", title: "Overview", icon: "overview" },
   { name: "accounts", title: "Accounts", icon: "accounts" },
   { name: "history", title: "History", icon: "history" },
+  { name: "profile", title: "Profile", icon: "profile" },
 ];
 
 export default function TabsLayout() {

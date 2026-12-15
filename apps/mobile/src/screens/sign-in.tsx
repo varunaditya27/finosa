@@ -43,7 +43,10 @@ export function SignIn() {
 
   const signingUp = mode === "signup";
   return (
-    <Screen title={signingUp ? "Create account" : "Sign in"}>
+    <Screen title="FinOSA">
+      <AppText variant="heading" role="heading">
+        {signingUp ? "Create account" : "Sign in"}
+      </AppText>
       <View style={styles.form}>
         <TextField
           label="Email"
