@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { useAccounts, useBalanceOn } from "@/api/accounts";
 import { ApiError } from "@/api/client";
 import { AppText } from "@/components/app-text";
-import { Button } from "@/components/button";
+import { FormActions } from "@/components/form-actions";
 import { Card } from "@/components/card";
 import { Screen } from "@/components/screen";
 import { TextField } from "@/components/text-field";
@@ -44,7 +44,11 @@ export function CheckBalance() {
 
   const comparison = result && compareWithStatement(result.app, result.statement);
   return (
-    <Screen title="Check balance" onClose={() => close()}>
+    <Screen
+      title="Check balance"
+      onClose={() => close()}
+      footer={<FormActions title={balanceOn.isPending ? "Checking…" : "Check"} onPress={check} errors={errors} />}
+    >
       <AppText variant="bodyStrong">{name}</AppText>
       <View style={styles.form}>
         <TextField
@@ -69,11 +73,6 @@ export function CheckBalance() {
           keyboardType="numbers-and-punctuation"
         />
       </View>
-      {errors.form ? (
-        <AppText color={colors.negative} role="alert">
-          {errors.form}
-        </AppText>
-      ) : null}
       {result && comparison ? (
         <Card aria-live="polite">
           <AppText>FinOSA on {formatDay(result.date)}: {formatRupees(result.app)}</AppText>
@@ -83,12 +82,8 @@ export function CheckBalance() {
           </AppText>
         </Card>
       ) : null}
-      <View style={styles.actions}>
-        <Button title={balanceOn.isPending ? "Checking…" : "Check"} onPress={check} />
-        <Button title="Close" variant="quiet" onPress={() => close()} />
-      </View>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({ form: { gap: spacing.md }, actions: { gap: spacing.sm } });
+const styles = StyleSheet.create({ form: { gap: spacing.md } });

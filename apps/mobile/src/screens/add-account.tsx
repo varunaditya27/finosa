@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { useAccounts, useCreateAccount } from "@/api/accounts";
 import { ApiError } from "@/api/client";
 import { AppText } from "@/components/app-text";
-import { Button } from "@/components/button";
+import { FormActions } from "@/components/form-actions";
 import { ChoiceGroup } from "@/components/choice-group";
 import { Screen } from "@/components/screen";
 import { TextField } from "@/components/text-field";
@@ -72,7 +72,11 @@ export function AddAccount() {
   }
 
   return (
-    <Screen title="Add account" onClose={() => close()}>
+    <Screen
+      title="Add account"
+      onClose={() => close()}
+      footer={<FormActions title="Save account" onPress={save} errors={errors} />}
+    >
       <View style={styles.form}>
         <TextField label="Account name" value={name} onChangeText={setName} error={errors.name} maxLength={40} autoCapitalize="words" />
         <ChoiceGroup label="Type" options={TYPE_OPTIONS} value={type} onChange={setType} />
@@ -89,20 +93,10 @@ export function AddAccount() {
           Currency: Indian rupee (₹). Other currencies are not supported yet.
         </AppText>
       </View>
-      {errors.form ? (
-        <AppText color={colors.negative} role="alert">
-          {errors.form}
-        </AppText>
-      ) : null}
-      <View style={styles.actions}>
-        <Button title="Save account" onPress={save} />
-        <Button title="Cancel" variant="quiet" onPress={() => close()} />
-      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   form: { gap: spacing.md },
-  actions: { gap: spacing.sm },
 });

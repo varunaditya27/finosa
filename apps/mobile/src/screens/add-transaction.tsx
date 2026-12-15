@@ -6,10 +6,10 @@ import { ApiError } from "@/api/client";
 import { useCategories } from "@/api/categories";
 import { useCreateTransaction } from "@/api/transactions";
 import { Button } from "@/components/button";
+import { FormActions } from "@/components/form-actions";
 import { ChoiceGroup } from "@/components/choice-group";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState, LoadingState } from "@/components/query-status";
-import { AppText } from "@/components/app-text";
 import { Screen } from "@/components/screen";
 import { TextField } from "@/components/text-field";
 import { addDays, todayString } from "@/domain/dates";
@@ -18,7 +18,7 @@ import { formatSigned, parseRupees } from "@/domain/money";
 import type { TxKind } from "@/domain/types";
 import { useLedger } from "@/store/ledger-store";
 import { useCloseSheet } from "@/close-sheet";
-import { colors, spacing } from "@/theme";
+import { spacing } from "@/theme";
 
 const KIND_OPTIONS: { value: TxKind; label: string }[] = [
   { value: "expense", label: "Expense" },
@@ -117,8 +117,13 @@ export function AddTransaction() {
   };
 
   return (
-    <Screen title="Add transaction" onClose={() => close()}>
+    <Screen
+      title="Add transaction"
+      onClose={() => close()}
+      footer={<FormActions title="Save transaction" onPress={save} errors={errors} />}
+    >
       <View style={styles.form}>
+        <TextField label="Amount in ₹" value={amount} onChangeText={setAmount} error={errors.amount} keyboardType="decimal-pad" />
         <ChoiceGroup
           label="Type"
           options={KIND_OPTIONS}
@@ -128,7 +133,6 @@ export function AddTransaction() {
             setCategoryId(null);
           }}
         />
-        <TextField label="Amount in ₹" value={amount} onChangeText={setAmount} error={errors.amount} keyboardType="decimal-pad" />
         <ChoiceGroup
           label="Account"
           options={accounts.map((a) => ({ value: a.id, label: a.name }))}
@@ -136,22 +140,13 @@ export function AddTransaction() {
           onChange={setAccountId}
           error={errors.account}
         />
-        <ChoiceGroup label="Category (optional)" options={categoryOptions} value={categoryId} onChange={setCategoryId} clearable />
+        <ChoiceGroup label="Category (optional)" options={categoryOptions} value={categoryId} onChange={setCategoryId} clearable scroll />
         <TextField label="Date" value={date} onChangeText={setDate} error={errors.date} hint="Format: YYYY-MM-DD" keyboardType="numbers-and-punctuation" />
         <View style={styles.dateShortcuts}>
           <Button title="Today" variant="secondary" onPress={() => setDate(todayString())} />
           <Button title="Yesterday" variant="secondary" onPress={() => setDate(addDays(todayString(), -1))} />
         </View>
         <TextField label="Note (optional)" value={note} onChangeText={setNote} maxLength={60} />
-      </View>
-      {errors.form ? (
-        <AppText color={colors.negative} role="alert">
-          {errors.form}
-        </AppText>
-      ) : null}
-      <View style={styles.actions}>
-        <Button title="Save transaction" onPress={save} />
-        <Button title="Cancel" variant="quiet" onPress={() => close()} />
       </View>
     </Screen>
   );
@@ -160,5 +155,4 @@ export function AddTransaction() {
 const styles = StyleSheet.create({
   form: { gap: spacing.md },
   dateShortcuts: { flexDirection: "row", gap: spacing.sm },
-  actions: { gap: spacing.sm },
 });

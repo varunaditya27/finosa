@@ -4,8 +4,8 @@ import { StyleSheet, View } from "react-native";
 import { useAccounts } from "@/api/accounts";
 import { ApiError } from "@/api/client";
 import { useCreateTransfer } from "@/api/transfers";
-import { AppText } from "@/components/app-text";
 import { Button } from "@/components/button";
+import { FormActions } from "@/components/form-actions";
 import { ChoiceGroup } from "@/components/choice-group";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState, LoadingState } from "@/components/query-status";
@@ -16,7 +16,7 @@ import { dateProblem } from "@/domain/ledger";
 import { formatRupees, parseRupees } from "@/domain/money";
 import { useLedger } from "@/store/ledger-store";
 import { useCloseSheet } from "@/close-sheet";
-import { colors, spacing } from "@/theme";
+import { spacing } from "@/theme";
 
 type Errors = { from?: string; to?: string; amount?: string; date?: string; form?: string };
 
@@ -102,7 +102,11 @@ export function AddTransfer() {
   };
 
   return (
-    <Screen title="Add transfer" onClose={() => close()}>
+    <Screen
+      title="Add transfer"
+      onClose={() => close()}
+      footer={<FormActions title="Save transfer" onPress={save} errors={errors} />}
+    >
       <View style={styles.form}>
         <ChoiceGroup label="From" options={options} value={fromId} onChange={setFromId} error={errors.from} />
         <ChoiceGroup label="To" options={options} value={toId} onChange={setToId} error={errors.to} />
@@ -114,15 +118,6 @@ export function AddTransfer() {
         </View>
         <TextField label="Note (optional)" value={note} onChangeText={setNote} maxLength={60} />
       </View>
-      {errors.form ? (
-        <AppText color={colors.negative} role="alert">
-          {errors.form}
-        </AppText>
-      ) : null}
-      <View style={styles.actions}>
-        <Button title="Save transfer" onPress={save} />
-        <Button title="Cancel" variant="quiet" onPress={() => close()} />
-      </View>
     </Screen>
   );
 }
@@ -130,5 +125,4 @@ export function AddTransfer() {
 const styles = StyleSheet.create({
   form: { gap: spacing.md },
   dateShortcuts: { flexDirection: "row", gap: spacing.sm },
-  actions: { gap: spacing.sm },
 });
