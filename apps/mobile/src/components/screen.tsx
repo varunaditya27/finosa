@@ -1,7 +1,7 @@
 import { useFocusEffect } from "expo-router";
 import Head from "expo-router/head";
-import { useCallback, type ReactNode } from "react";
-import { KeyboardAvoidingView, ScrollView, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Keyboard, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText } from "@/components/app-text";
 import { Button } from "@/components/button";
@@ -30,6 +30,7 @@ export function Screen({ title, children, action, onClose, footer }: Props) {
       return () => dispatch({ type: "dismissNotice" });
     }, [onClose, dispatch]),
   );
+  const keyboardHeight = useKeyboardHeight();
   return (
     <SafeAreaView style={styles.safe} edges={onClose ? ["top", "bottom"] : ["top"]}>
       {process.env.EXPO_OS === "web" ? (
@@ -37,7 +38,7 @@ export function Screen({ title, children, action, onClose, footer }: Props) {
           <title>{`${title} · FinOSA`}</title>
         </Head>
       ) : null}
-      <KeyboardAvoidingView style={styles.flex} behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}>
+      <View style={[styles.flex, { paddingBottom: keyboardHeight }]}>
       <View style={styles.header}>
         <AppText variant="title" role="heading">
           {title}
@@ -61,7 +62,7 @@ export function Screen({ title, children, action, onClose, footer }: Props) {
           <View style={[styles.frame, styles.footer]}>{footer}</View>
         </View>
       ) : null}
-      </KeyboardAvoidingView>
+      </View>
     </SafeAreaView>
   );
 }
@@ -94,3 +95,18 @@ const styles = StyleSheet.create({
   },
   noticeText: { flex: 1 },
 });
+
+// On an edge-to-edge Android screen the keyboard covers the app instead of resizing it, and KeyboardAvoidingView does not
+// make room, so the footer would stay hidden behind the keys.
+function useKeyboardHeight() {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", (event) => setHeight(event.endCoordinates.height));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return height;
+}
