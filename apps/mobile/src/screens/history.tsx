@@ -64,6 +64,7 @@ export function History() {
             options={categoryOptions}
             value={category ?? null}
             clearable
+            scroll
             onChange={(value) => router.setParams({ category: value ?? undefined })}
           />
           {filtered ? (

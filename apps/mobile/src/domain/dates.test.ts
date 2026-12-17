@@ -1,4 +1,4 @@
-import { addMonths, monthRange, formatDay, formatMonth, isValidDate, monthOf, todayString } from "./dates";
+import { addMonths, monthRange, formatDay, formatMonth, isValidDate, monthOf, parseLocalDate, todayString } from "./dates";
 
 describe("isValidDate", () => {
   it.each([
@@ -49,5 +49,16 @@ describe("monthRange", () => {
     ["2026-02", "2026-02-01", "2026-02-28"],
   ])("covers %s from the first to the last day", (month, from, to) => {
     expect(monthRange(month)).toEqual({ from, to });
+  });
+});
+
+describe("parseLocalDate", () => {
+  it.each(["2026-12-31", "2026-01-01", "2028-02-29", "2026-03-29"])("round-trips %s through todayString", (date) => {
+    expect(todayString(parseLocalDate(date))).toBe(date);
+  });
+
+  it("is midnight on that day in the local calendar", () => {
+    const date = parseLocalDate("2026-11-07");
+    expect([date.getFullYear(), date.getMonth(), date.getDate(), date.getHours()]).toEqual([2026, 10, 7, 0]);
   });
 });

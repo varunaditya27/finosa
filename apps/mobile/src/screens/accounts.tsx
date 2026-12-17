@@ -37,7 +37,7 @@ export function Accounts() {
                 key={account.id}
                 first={index === 0}
                 title={account.name}
-                subtitle={`${ACCOUNT_TYPE_LABEL[account.type]} · counted from ${formatDay(account.openingDate)}`}
+                subtitle={`${ACCOUNT_TYPE_LABEL[account.type]} · since ${formatDay(account.openingDate)}`}
                 amount={formatRupees(account.balance)}
                 onPress={() => router.push({ pathname: "/check-balance", params: { id: account.id, name: account.name } })}
               />

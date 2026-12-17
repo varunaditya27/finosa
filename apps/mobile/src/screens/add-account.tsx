@@ -3,9 +3,10 @@ import { StyleSheet, View } from "react-native";
 import { useAccounts, useCreateAccount } from "@/api/accounts";
 import { ApiError } from "@/api/client";
 import { AppText } from "@/components/app-text";
-import { Button } from "@/components/button";
+import { FormActions } from "@/components/form-actions";
 import { ChoiceGroup } from "@/components/choice-group";
 import { Screen } from "@/components/screen";
+import { DateField } from "@/components/date-field";
 import { TextField } from "@/components/text-field";
 import { todayString } from "@/domain/dates";
 import { dateProblem } from "@/domain/ledger";
@@ -72,7 +73,11 @@ export function AddAccount() {
   }
 
   return (
-    <Screen title="Add account" onClose={() => close()}>
+    <Screen
+      title="Add account"
+      onClose={() => close()}
+      footer={<FormActions title="Save account" onPress={save} errors={errors} />}
+    >
       <View style={styles.form}>
         <TextField label="Account name" value={name} onChangeText={setName} error={errors.name} maxLength={40} autoCapitalize="words" />
         <ChoiceGroup label="Type" options={TYPE_OPTIONS} value={type} onChange={setType} />
@@ -84,19 +89,10 @@ export function AddAccount() {
           hint="What the account held on the date below. Leave empty for ₹0.00."
           keyboardType="decimal-pad"
         />
-        <TextField label="Counted from" value={date} onChangeText={setDate} error={errors.date} hint="Format: YYYY-MM-DD" keyboardType="numbers-and-punctuation" />
+        <DateField label="Counted from" value={date} onChange={setDate} error={errors.date} />
         <AppText variant="caption" color={colors.muted}>
           Currency: Indian rupee (₹). Other currencies are not supported yet.
         </AppText>
-      </View>
-      {errors.form ? (
-        <AppText color={colors.negative} role="alert">
-          {errors.form}
-        </AppText>
-      ) : null}
-      <View style={styles.actions}>
-        <Button title="Save account" onPress={save} />
-        <Button title="Cancel" variant="quiet" onPress={() => close()} />
       </View>
     </Screen>
   );
@@ -104,5 +100,4 @@ export function AddAccount() {
 
 const styles = StyleSheet.create({
   form: { gap: spacing.md },
-  actions: { gap: spacing.sm },
 });
