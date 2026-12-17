@@ -7,6 +7,7 @@ import { AppText } from "@/components/app-text";
 import { FormActions } from "@/components/form-actions";
 import { Card } from "@/components/card";
 import { Screen } from "@/components/screen";
+import { DateField } from "@/components/date-field";
 import { TextField } from "@/components/text-field";
 import { formatDay, todayString } from "@/domain/dates";
 import { dateProblem } from "@/domain/ledger";
@@ -61,16 +62,14 @@ export function CheckBalance() {
           error={errors.statement}
           keyboardType="decimal-pad"
         />
-        <TextField
+        <DateField
           label="Statement date"
           value={date}
-          onChangeText={(text) => {
-            setDate(text);
+          onChange={(next) => {
+            setDate(next);
             setResult(null);
           }}
           error={errors.date}
-          hint="Format: YYYY-MM-DD"
-          keyboardType="numbers-and-punctuation"
         />
       </View>
       {result && comparison ? (

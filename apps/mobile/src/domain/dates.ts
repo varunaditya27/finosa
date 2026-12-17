@@ -44,3 +44,9 @@ export function formatDay(date: string): string {
 export function todayString(now: Date = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
+
+/** Midnight on that day in the local calendar, which is what the native date picker expects. */
+export function parseLocalDate(date: string): Date {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}

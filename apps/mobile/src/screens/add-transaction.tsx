@@ -11,8 +11,9 @@ import { ChoiceGroup } from "@/components/choice-group";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorState, LoadingState } from "@/components/query-status";
 import { Screen } from "@/components/screen";
+import { DateField } from "@/components/date-field";
 import { TextField } from "@/components/text-field";
-import { addDays, todayString } from "@/domain/dates";
+import { todayString } from "@/domain/dates";
 import { dateProblem } from "@/domain/ledger";
 import { formatSigned, parseRupees } from "@/domain/money";
 import type { TxKind } from "@/domain/types";
@@ -141,11 +142,7 @@ export function AddTransaction() {
           error={errors.account}
         />
         <ChoiceGroup label="Category (optional)" options={categoryOptions} value={categoryId} onChange={setCategoryId} clearable scroll />
-        <TextField label="Date" value={date} onChangeText={setDate} error={errors.date} hint="Format: YYYY-MM-DD" keyboardType="numbers-and-punctuation" />
-        <View style={styles.dateShortcuts}>
-          <Button title="Today" variant="secondary" onPress={() => setDate(todayString())} />
-          <Button title="Yesterday" variant="secondary" onPress={() => setDate(addDays(todayString(), -1))} />
-        </View>
+        <DateField label="Date" value={date} onChange={setDate} error={errors.date} shortcuts />
         <TextField label="Note (optional)" value={note} onChangeText={setNote} maxLength={60} />
       </View>
     </Screen>
@@ -154,5 +151,4 @@ export function AddTransaction() {
 
 const styles = StyleSheet.create({
   form: { gap: spacing.md },
-  dateShortcuts: { flexDirection: "row", gap: spacing.sm },
 });

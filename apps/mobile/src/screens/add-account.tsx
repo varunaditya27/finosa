@@ -6,6 +6,7 @@ import { AppText } from "@/components/app-text";
 import { FormActions } from "@/components/form-actions";
 import { ChoiceGroup } from "@/components/choice-group";
 import { Screen } from "@/components/screen";
+import { DateField } from "@/components/date-field";
 import { TextField } from "@/components/text-field";
 import { todayString } from "@/domain/dates";
 import { dateProblem } from "@/domain/ledger";
@@ -88,7 +89,7 @@ export function AddAccount() {
           hint="What the account held on the date below. Leave empty for ₹0.00."
           keyboardType="decimal-pad"
         />
-        <TextField label="Counted from" value={date} onChangeText={setDate} error={errors.date} hint="Format: YYYY-MM-DD" keyboardType="numbers-and-punctuation" />
+        <DateField label="Counted from" value={date} onChange={setDate} error={errors.date} />
         <AppText variant="caption" color={colors.muted}>
           Currency: Indian rupee (₹). Other currencies are not supported yet.
         </AppText>
